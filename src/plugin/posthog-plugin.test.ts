@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import type { Config } from 'payload'
+import { pino } from 'pino'
 import { CONVERSATIONS_IDENTITY_PATH } from '../conversations/identity-endpoint'
 import { type PayloadPostHogOptions, postHog } from '../exports/index'
 
@@ -81,6 +82,69 @@ describe('postHog', () => {
       apply({ apiKey: 'phc_public', payload: { errorTracking: { enabled: false } } }).hooks
         ?.afterError
     ).toBeUndefined()
+  })
+  it('does not alter Payload logging when log forwarding is disabled', () => {
+    const base = { ...config, logger: 'sync' } as Config
+    const result = apply({ apiKey: 'phc_public', payload: { logs: false } }, base)
+
+    expect(result.logger).toBe('sync')
+  })
+  it('forwards the default Payload logger unless logs are disabled', () => {
+    const enabled = apply({
+      apiKey: 'phc_public',
+      payload: { errorTracking: { enabled: false } },
+    })
+    const disabled = apply({
+      apiKey: 'phc_public',
+      payload: { logs: false, errorTracking: { enabled: false } },
+    })
+
+    expect(typeof enabled.logger).toBe('object')
+    expect(enabled.logger && typeof enabled.logger === 'object' && 'info' in enabled.logger).toBe(
+      true
+    )
+    expect(disabled.logger).toBeUndefined()
+  })
+  it('accepts a serverless waitUntil callback outside serializable SDK options', () => {
+    const result = apply({
+      apiKey: 'phc_public',
+      payload: { logs: { waitUntil: () => {} }, errorTracking: { enabled: false } },
+    })
+
+    expect(typeof result.logger).toBe('object')
+  })
+  it('passes the serverless waitUntil callback to the Logs SDK, not Admin props', async () => {
+    const waitUntilPromises: Promise<unknown>[] = []
+    const base = {
+      ...config,
+      logger: {
+        options: { level: 'info' },
+        destination: { write: () => {} },
+      },
+    } as unknown as Config
+    const result = apply(
+      {
+        apiKey: 'phc_public',
+        serverOptions: {
+          host: 'http://127.0.0.1:9',
+          fetchRetryCount: 0,
+          requestTimeout: 100,
+          logs: { maxBufferSize: 1 },
+        },
+        payload: {
+          errorTracking: { enabled: false },
+          logs: { waitUntil: (promise) => waitUntilPromises.push(promise) },
+        },
+      },
+      base
+    )
+    const loggerConfig = result.logger as Extract<Config['logger'], { options: unknown }>
+    pino(loggerConfig.options, loggerConfig.destination).info('serverless probe')
+
+    expect(waitUntilPromises.length).toBeGreaterThan(0)
+    expect(JSON.stringify(providerEntry(result)?.clientProps)).not.toContain('waitUntil')
+    expect(JSON.stringify(providerEntry(result)?.serverProps)).not.toContain('waitUntil')
+    await Promise.allSettled(waitUntilPromises)
   })
 
   it('registers the Conversations endpoint and clientProps only when configured', () => {

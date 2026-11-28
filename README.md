@@ -15,6 +15,7 @@ When an editor reports a problem, developers can connect the user’s errors wit
 - **Person property mapping** — Supports nested fields, primitive arrays, and projections over populated relationships.
 - **Browser Error Tracking** — Captures browser exceptions through PostHog’s native SDK.
 - **Payload REST Error Tracking** — Captures unexpected REST errors with an optional server-side filter.
+- **Payload Logs** — Forwards supported native Payload Pino loggers to PostHog Logs.
 - **Next.js instrumentation** — Captures Next.js request errors through its instrumentation hook.
 - **Source Maps** — Uploads production source maps so PostHog can resolve minified stack traces.
 - **Session Replay** — Records Payload Admin sessions; password inputs are masked by default.
@@ -365,21 +366,68 @@ Diagnostics show resolved identity and mapped values, not consent or successful 
 
 `postHog()` accepts these options:
 
-| Option                  | Default                | Description                                                                                                                 |
-| ----------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `apiKey`                | Required for telemetry | Public PostHog project key. Without it, only keyless debugging can run.                                                     |
-| `enabled`               | `true`                 | Set to `false` to register nothing.                                                                                         |
-| `debug`                 | `false`                | Prints server-side diagnostics.                                                                                             |
-| `clientOptions`         | Plugin defaults        | Serializable native `posthog-js` options.                                                                                   |
-| `serverOptions`         | Native SDK defaults    | Serializable native `posthog-node` options. Payload error capture uses no retries and a 2-second timeout unless overridden. |
-| `bootstrapFlags`        | Unset                  | Browser evaluation by default; set to `true` or native options for server bootstrap.                                        |
-| `payload.identify`      | Enabled                | Identifies authenticated users; `properties` defaults to `{ email: 'email' }`.                                              |
-| `payload.errorTracking` | Enabled                | Captures unexpected Payload REST errors; `shouldCapture` is optional.                                                       |
-| `payload.conversations` | Disabled               | Enables authenticated Conversations; requires `secret`, and `launcher` defaults to `'visible'`.                             |
+| Option                  | Default                | Description                                                                                                                             |
+| ----------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `apiKey`                | Required for telemetry | Public PostHog project key. Without it, only keyless debugging can run.                                                                 |
+| `enabled`               | `true`                 | Set to `false` to register nothing.                                                                                                     |
+| `debug`                 | `false`                | Prints server-side diagnostics.                                                                                                         |
+| `clientOptions`         | Plugin defaults        | Serializable native `posthog-js` options.                                                                                               |
+| `serverOptions`         | Native SDK defaults    | Serializable native `posthog-node` options shared by server error capture and log forwarding. The default request timeout is 2 seconds. |
+| `bootstrapFlags`        | Unset                  | Browser evaluation by default; set to `true` or native options for server bootstrap.                                                    |
+| `payload.logs`          | Enabled                | Set to `false` to keep logs local, or pass a serverless `waitUntil` hook.                                                               |
+| `payload.identify`      | Enabled                | Identifies authenticated users; `properties` defaults to `{ email: 'email' }`.                                                          |
+| `payload.errorTracking` | Enabled                | Captures unexpected Payload REST errors; `shouldCapture` is optional.                                                                   |
+| `payload.conversations` | Disabled               | Enables authenticated Conversations; requires `secret`, and `launcher` defaults to `'visible'`.                                         |
 
 When `clientOptions.capture_pageview` is omitted, the plugin captures route-template pageviews. Set it to `true` to delegate pageviews to the native SDK, or `false` to disable them.
 
-Client and server SDK options must be serializable; function-valued SDK options are rejected. The server-side `payload.errorTracking.shouldCapture` callback is supported. Explicit client options override plugin defaults, except password masking stays enabled. Conversations remains disabled unless configured.
+Client and server SDK options must be serializable; function-valued SDK options are rejected. The server-side `payload.logs.waitUntil` and `payload.errorTracking.shouldCapture` callbacks are supported separately. Explicit client options override plugin defaults, except password masking stays enabled. Conversations remains disabled unless configured.
+
+### Payload Logs
+
+With the minimal `postHog({ apiKey })` configuration, the plugin forwards records from Payload's default Pino logger to PostHog Logs. It also supports Payload's `logger: { options }` and `logger: { options, destination }` configurations. Pino's `streamWrite` hook observes the serialized record after Pino redaction and the host's existing stream hook, then writes the same output to the original destination. The log message becomes the PostHog body; other structured fields become attributes. Records without a message use their structured fields as a JSON body.
+
+Payload hooks can use the native logger:
+
+```ts
+afterChange: [
+  ({ doc, req }) => {
+    req.payload.logger.info({ postId: doc.id }, 'Post saved')
+  },
+],
+```
+
+Set the Logs service name through the native Node SDK option. It defaults to `unknown_service`:
+
+```ts
+postHog({
+  apiKey: process.env.NEXT_PUBLIC_POSTHOG_KEY,
+  serverOptions: { logs: { serviceName: 'payload-api' } },
+})
+```
+
+`payload.logs: false` disables forwarding. `enabled: false` disables the full plugin. Keyless debug mode does not initialize PostHog or forward logs. A prebuilt `PayloadLogger` instance and `logger: 'sync'` remain unchanged and are not forwarded because Payload exposes no public hook to observe them. Custom Pino levels without a standard severity are skipped.
+
+Forwarding is best-effort and uses the `posthog-node` Logs pipeline for buffering and delivery. The SDK flushes Logs with its normal flush cycle; its `waitUntil` option also waits for Logs. The synchronous hook queues records and does not wait for network delivery. By default, the Node SDK flushes every 3 seconds or after 100 records. Short-lived serverless functions can end before a low-volume batch reaches that flush, so pass the platform's lifecycle callback as `payload.logs.waitUntil`.
+
+For a Next.js request, bridge `after()` without changing your existing `instrumentation.ts` handlers:
+
+```ts
+import { after } from 'next/server'
+
+postHog({
+  apiKey: process.env.NEXT_PUBLIC_POSTHOG_KEY,
+  payload: { logs: { waitUntil: (promise) => after(() => promise) } },
+})
+```
+
+`after()` needs an active Next.js request context. Do not use this bridge for startup, background-job, or CLI logs. The shared PostHog client retains the callback, so pass a stable function that resolves the current invocation; do not pass a callback bound to one request's context. The SDK catches a callback that throws and keeps its normal background flush behavior. Neither `waitUntil` nor `after()` guarantees delivery if the host terminates execution or ingestion fails.
+
+Pino redaction runs before forwarding. The plugin also redacts common credential-key attributes, JSON fields, and `key=value` patterns in string values sent to PostHog, without changing local output. This is not universal secret detection. Logs can contain personal data; configure Pino redaction and avoid logging credentials or request bodies.
+
+The plugin adds no process signal or shutdown hooks. The PostHog client batches records, so a process that terminates before its next flush can lose buffered logs. The host owns graceful shutdown and process lifetime.
+
+Logs forwarding is separate from Error Tracking. Logs mirror calls to `payload.logger`; Error Tracking captures unexpected Payload REST errors through `payload.errorTracking` and `afterError`.
 
 The plugin also disables referrer and campaign-parameter persistence by default, removes URL fragments from captured URLs, and enables sensitive-parameter masking. See the [configuration guide](docs/configuration-and-identification.md), the [PostHog JavaScript SDK](https://posthog.com/docs/libraries/js), and the [PostHog Node.js SDK](https://posthog.com/docs/libraries/node) for native options.
 
@@ -390,6 +438,7 @@ The plugin also disables referrer and campaign-parameter persistence by default,
 - **Recorded content:** Other input values and page text are visible by default. Configure native masking before recording sensitive Admin content.
 - **Browser storage:** Outbound redaction does not rewrite values PostHog may already have stored locally.
 - **Application data:** URL redaction does not sanitize arbitrary event properties, person properties, exception messages, request bodies, or rendered content. It is not universal secret detection.
+- **Payload Logs:** Pino redaction runs before forwarding. The PostHog copy also redacts common credential-key attributes, JSON fields, and `key=value` patterns in string values; this is not universal secret detection.
 - **Credentials and consent:** The project key is public. Keep `POSTHOG_PERSONAL_API_KEY` and `POSTHOG_CONVERSATIONS_SECRET` server-side. Your application owns consent and data handling.
 - **Diagnostics:** Logs can contain mapped personal data, including email.
 

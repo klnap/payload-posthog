@@ -63,6 +63,24 @@ Native URL behavior: `$current_url` includes the path and query. Password-reset 
 - Next.js: `registerPostHog` and `capturePostHogError` wrap `@posthog/next` `createOnRequestError` with the same sanitization. The host composes them into its instrumentation.
 - Not implemented: correlation of server errors with browser session IDs. The package has no verified transport for a session ID.
 
+### Payload Logs
+
+- With an API key, Payload's default Pino logger and `logger: { options, destination }` configurations are observed through Pino's `hooks.streamWrite`. The default logger keeps Payload's exported `defaultLoggerOptions` destination. Configured options and destinations remain in place; an existing `streamWrite` hook runs first.
+- Serialized records become PostHog Logs: Pino severity maps to PostHog severity, `msg` (or the configured `messageKey`) becomes `body`, and remaining fields become attributes. Standard levels under `level`, `severity`, `severityText`, or `severity_text` are recognized after level formatting. Pino serialization, serializers, formatters, and redaction run before the observer.
+- Records without a message use a JSON body built from their structured attributes. Custom Pino levels without a standard severity are skipped.
+- One lazy `posthog-node` client is shared by log forwarding and Payload error capture. `captureLog` uses the SDK's native Logs buffering and scheduling; the SDK's flush cycle includes Logs. Capture failures are swallowed and do not change Payload's destination write.
+- `payload.logs: false` disables only log forwarding. `payload.logs.waitUntil` passes the host's serverless lifecycle callback to the Node SDK. `enabled: false` disables the plugin. Keyless debug mode creates no client and does not forward logs.
+- A prebuilt logger instance and `logger: 'sync'` are preserved but not forwarded. Payload exposes no public hook to observe either form without replacing or monkey-patching the logger.
+- The plugin does not infer Payload user or browser-session identity from log fields. The private client is not wrapped in `withContext` or request spans, so its Logs have no person, session, or trace correlation by default.
+- Pino redaction runs before the observer. The PostHog copy also redacts common credential-key attributes, JSON fields, and common `key=value` patterns in string values; local destination output remains unchanged. Secret and personal-data detection is not universal.
+- Node SDK defaults are a 3-second Logs flush interval and 100-record buffer. The SDK also retries transient send failures using native `fetchRetryCount` (default 3). In short-lived serverless runtimes, low-volume delivery can be lost if execution ends before a flush; pass a platform `waitUntil` callback when available. The SDK coalesces concurrent captures into one debounced waitUntil cycle and flushes Logs within it.
+- Next.js `after()` can bridge the callback as `waitUntil: (promise) => after(() => promise)` when called during a request. A packed production Payload fixture verified this bridge under Next.js 16.4.5; it does not change `instrumentation.ts`. Do not use it for startup, background jobs, or CLI work. Hosted serverless freeze behavior remains unverified.
+- The PostHog client is shared across Payload requests and retains its `waitUntil` callback. The callback must resolve the active invocation when called; request-bound callbacks such as a single Cloudflare `ctx.waitUntil` are not safe to retain across requests.
+- No process signal or shutdown handlers are registered. A host that terminates a process before the next SDK flush can lose buffered logs.
+- Final packed runtime evidence used only synthetic values and local OTLP sinks: the default logger, preserved custom destination and `streamWrite`, `{ options }` logger, structured-only and exception records, credential filtering, disable modes, service name, and absent trace/person/session IDs were verified. Twenty concurrent records produced twenty unique outbound records and one waitUntil registration. A synthetic 503 retried successfully; an unresponsive endpoint timed out without blocking the local Payload logger.
+- The production compatibility fixture ran as a packed consumer with Payload 3.94.1, Next.js 16.4.5, and `posthog-node` 6.2.0. `after()` delivered Logs after the original response completed. The response status, header, and body stayed unchanged under success, a transient 503, and timeout. Twelve concurrent requests delivered one record each through the shared client; a transient 503 recovered on the next batch. The timeout response completed in 5 ms.
+- An earlier minimal `next dev` probe failed because its fixture lacked Next.js's generated `.next/dev/server/pages/_app/build-manifest.json`. The existing production fixture built and served successfully, so that failure was fixture-specific, not evidence of package incompatibility. This does not verify Vercel serverless freeze behavior.
+
 ## 8. URL privacy
 
 ### Contract
@@ -97,7 +115,7 @@ Implementation: `src/redaction/url-redaction.ts` (URL), `src/redaction/event-red
 | Exception messages | `$exception_list` | none | Sent as thrown. Documented. |
 | Local SDK persistence | `$client_session_props`, `$initial_person_info` | not rewritten | Raw values observed locally. See limitations. |
 | Campaign values (`$initial_utm_*`, `$session_entry_utm_*`) | only with host `save_campaign_params: true` | not rewritten | Default `false`. Flattened keys match no URL key. |
-| Logs pipeline | separate `beforeSend` | not covered | The plugin does not enable logs; not verified. |
+| Logs pipeline | Pino `streamWrite` → native PostHog Logs pipeline | Not URL-redacted | Focused unit tests and packed local-sink checks cover redaction, batching, retries, timeout isolation, preserved output, and no inferred identity. Next.js 16.4.5 production fixture verifies `after()` delivery; hosted Vercel serverless behavior is unverified. |
 
 ### Native masking (`mask_personal_data_properties`, `custom_personal_data_properties`)
 
@@ -158,7 +176,7 @@ Implementation: `src/redaction/url-redaction.ts` (URL), `src/redaction/event-red
 - Session expiry without a subsequent render or reload is not detected until the next identity check.
 - Browser-local session-entry and first-visit URL persistence can retain raw values before outbound redaction. This accepted PostHog SDK limitation is described in §8.
 - A host-owned `capture_pageview: true` may capture before the plugin installs its redaction callback. A recording started before plugin initialization may also miss the plugin's masking callback.
-- Redaction does not sanitize arbitrary custom-event data, mapped person-property values, exception messages, request bodies, or ordinary Replay text and inputs.
+- Redaction does not sanitize arbitrary custom-event data, mapped person-property values, exception messages, request bodies, ordinary Replay text and inputs, or Payload log message text.
 - The launcher CSS depends on posthog-js's current markup. Verify it on each posthog-js upgrade.
 - No live hosted PostHog project was used. Hosted ingestion, HMAC acceptance, remote configuration, Conversations backend, and symbolication remain unverified.
 
@@ -170,6 +188,8 @@ The packed production fixture used synthetic users, synthetic canaries, a local 
 - Native pageviews, autocapture, Session Replay, browser exceptions, and Payload REST errors. Text and rich text remained visible by default; password values were masked.
 - Query-value, fragment, reset-token, verification-token, configurable Admin/reset route, and Next.js `basePath` redaction in outbound PostHog URL properties and Replay URL attributes.
 - Replay full and incremental snapshots, URL-change events, and a synthetic unreachable PostHog host. Payload pages and error responses remained available when capture failed.
+- Native Payload Logs through the packed package: Next.js `after()` sent each synthetic record after the response, preserved status/header/body during sink failures and timeout, recovered from a transient 503, and delivered 12 concurrent request records exactly once with the configured service name.
+- A packed consumer sent a synthetic structured Payload log through the PostHog Logs SDK to a local OTLP sink. The sink received the body and structured attributes.
 - Conversations signing and lifecycle with the real `posthog-js` widget and deterministic local remote configuration. Visible and hidden launchers, custom-button open, close/reopen, hide, logout, and delayed identity-response handling were exercised.
 - Debug off, keyed debug, keyless debug, and keyless operation without debug. Keyless runs installed no provider and made no PostHog requests on a fresh browser profile.
 

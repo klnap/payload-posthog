@@ -32,6 +32,7 @@ postHog({
 | `debug` | `false` | Logs server-side diagnostics; mapped values may contain personal data. |
 | `clientOptions` | Plugin defaults | Serializable native `posthog-js` options. Host values override defaults except password masking remains enforced; Conversations stays disabled unless `payload.conversations` is configured. |
 | `serverOptions` | Plugin defaults | Serializable native `posthog-node` options. |
+| `serverOptions.logs` | SDK defaults | Native PostHog Logs options, including `serviceName`; defaults to `unknown_service`. |
 | `bootstrapFlags` | Unset | Native server-side feature-flag bootstrap. Unset keeps evaluation in the browser. |
 | `payload.identify.enabled` | `true` | Enables authenticated Payload identity synchronization. |
 | `payload.identify.properties` | `{ email: 'email' }` | Maps PostHog person property names to Payload user paths. |
@@ -39,7 +40,39 @@ postHog({
 | `payload.errorTracking.shouldCapture` | Unset | Additional server-side filter, after expected 4xx errors are excluded. |
 | `payload.conversations` | Unset | Enables authenticated Conversations. Requires `secret`; `launcher` defaults to `visible`. |
 
-Function-valued options in `clientOptions` and `serverOptions` are rejected because these options cross Payload's server-to-client boundary. The server-only `shouldCapture` callback is separate and supported.
+Function-valued options in `clientOptions` and `serverOptions` are rejected because these options cross Payload's server-to-client boundary. The server-only `payload.logs.waitUntil` and `payload.errorTracking.shouldCapture` callbacks are separate and supported.
+
+## Payload Logs
+
+With an API key, Logs forwarding is enabled by default. `payload.logs: false` disables only Logs; it does not disable Error Tracking. Use `serverOptions.logs.serviceName` to label the service. The SDK default is `unknown_service`.
+
+For request-bound serverless logs, supply the host's lifecycle callback:
+
+```ts
+import { after } from 'next/server'
+
+postHog({
+  apiKey: process.env.NEXT_PUBLIC_POSTHOG_KEY,
+  serverOptions: { logs: { serviceName: 'payload-api' } },
+  payload: { logs: { waitUntil: (promise) => after(() => promise) } },
+})
+```
+
+Next.js `after()` composes with the existing Next.js instrumentation because it adds a request-scoped callback; it does not replace `register` or `onRequestError`. Call it only when a request context is active. The shared PostHog client retains the callback, so it must resolve the current invocation each time; do not pass a callback bound to one request's context. Background jobs and CLI processes should use a lifecycle callback provided by their host, or rely on the SDK's background flushes.
+
+Payload's default logger and `logger: { options }` / `logger: { options, destination }` configurations are supported. The plugin observes Pino's serialized output after Pino redaction and preserves the configured destination and stream hook. A prebuilt logger instance and `logger: 'sync'` remain unchanged and are not forwarded.
+
+Use `payload.logger` in Payload hooks:
+
+```ts
+afterChange: [
+  ({ doc, req }) => {
+    req.payload.logger.info({ postId: doc.id }, 'Post saved')
+  },
+],
+```
+
+Logs mirror application-written records and are not Error Tracking. Error Tracking separately captures unexpected Payload REST errors through `payload.errorTracking`.
 
 See upstream references for the full native option sets: [`posthog-js`](https://posthog.com/docs/libraries/js), [`posthog-node`](https://posthog.com/docs/libraries/node), and [`@posthog/next`](https://posthog.com/docs/libraries/next-js).
 

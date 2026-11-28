@@ -36,6 +36,13 @@ export type PayloadPostHogOptions = {
    */
   bootstrapFlags?: boolean | BootstrapFlagsConfig
   payload?: {
+    /** Forwards supported Payload Pino loggers to PostHog Logs. Defaults to enabled. */
+    logs?:
+      | false
+      | {
+          /** Extends a serverless invocation until the SDK's buffered logs flush. */
+          waitUntil?: PostHogOptions['waitUntil']
+        }
     /** Identifies the authenticated Admin user. Defaults to enabled. */
     identify?: {
       enabled?: boolean

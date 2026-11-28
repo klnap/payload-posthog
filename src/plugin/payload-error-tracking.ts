@@ -1,7 +1,6 @@
 import type { AfterErrorHook } from 'payload'
-import type { PostHogOptions } from 'posthog-node'
+import type { PostHog } from 'posthog-node'
 import { payloadDistinctId } from '../identity/payload-distinct-id'
-import { withSanitizedBeforeSend } from './error-privacy'
 
 export type PayloadErrorCaptureContext = {
   error: Error
@@ -10,8 +9,7 @@ export type PayloadErrorCaptureContext = {
 }
 
 type PayloadErrorTrackingOptions = {
-  apiKey: string
-  serverOptions?: Partial<PostHogOptions>
+  getClient: () => PostHog
   /** Admin user collection, used when the request carries no authenticated collection. */
   authCollection?: string
   shouldCapture?: (context: PayloadErrorCaptureContext) => boolean | Promise<boolean>
@@ -23,13 +21,10 @@ export function isExpectedPayloadError(error: Error): boolean {
 }
 
 export function createPayloadAfterErrorHook({
-  apiKey,
-  serverOptions,
+  getClient,
   authCollection,
   shouldCapture,
 }: PayloadErrorTrackingOptions): AfterErrorHook {
-  let clientPromise: Promise<import('posthog-node').PostHog> | undefined
-
   return async ({ collection, error, req }) => {
     try {
       const status = (error as Error & { status?: unknown }).status
@@ -45,20 +40,7 @@ export function createPayloadAfterErrorHook({
         return
       }
 
-      clientPromise ??= import('posthog-node')
-        .then(({ PostHog }) => {
-          return new PostHog(apiKey, {
-            ...withSanitizedBeforeSend(serverOptions, 'beforeSend'),
-            fetchRetryCount: serverOptions?.fetchRetryCount ?? 0,
-            requestTimeout: serverOptions?.requestTimeout ?? 2_000,
-          })
-        })
-        // A failed import must not disable capture for the rest of the process.
-        .catch((error: unknown) => {
-          clientPromise = undefined
-          throw error
-        })
-      const client = await clientPromise
+      const client = getClient()
       // Prefer the collection the request authenticated against; fall back to the Admin user collection.
       const userId = req.user?.id
       const userCollection =
