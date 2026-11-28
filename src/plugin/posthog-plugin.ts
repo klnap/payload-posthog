@@ -13,6 +13,8 @@ import {
 import { isCredentialPath } from '../identity/person-properties'
 import { assertSerializable } from './assert-serializable'
 import { createPayloadAfterErrorHook } from './payload-error-tracking'
+import { withPayloadLogCapture } from './payload-logs'
+import { createPayloadPostHogClient } from './posthog-client'
 import type { PayloadPostHogOptions } from './types'
 
 const PROVIDER = '@klnap/payload-posthog/admin#PostHogAdminProvider'
@@ -87,6 +89,15 @@ export function postHog(options: PayloadPostHogOptions): Plugin {
       logPluginMode('keyless')
       return withIdentityDiagnostics(config, identityDiagnostics, 'Not transmitted: keyless mode.')
     }
+    const getClient = createPayloadPostHogClient(
+      apiKey,
+      serverOptions,
+      payload.logs === false ? undefined : payload.logs?.waitUntil
+    )
+    const configWithLogs =
+      payload.logs === false
+        ? config
+        : withPayloadLogCapture(config, (record) => getClient().captureLog(record))
     if (debug) {
       logPluginMode('enabled')
       if (identityDiagnostics) logConfiguredMappings(identityDiagnostics)
@@ -102,21 +113,20 @@ export function postHog(options: PayloadPostHogOptions): Plugin {
     const errorTracking = payload.errorTracking?.enabled ?? true
     const configWithErrorTracking: Config = errorTracking
       ? {
-          ...config,
+          ...configWithLogs,
           hooks: {
-            ...config.hooks,
+            ...configWithLogs.hooks,
             afterError: [
-              ...(config.hooks?.afterError ?? []),
+              ...(configWithLogs.hooks?.afterError ?? []),
               createPayloadAfterErrorHook({
-                apiKey,
-                serverOptions,
+                getClient,
                 authCollection: identityCollection,
                 shouldCapture: payload.errorTracking?.shouldCapture,
               }),
             ],
           },
         }
-      : config
+      : configWithLogs
 
     const withDiagnostics = debug
       ? withIdentityDiagnostics(

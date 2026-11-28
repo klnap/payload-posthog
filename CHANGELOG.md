@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+### Minor Changes
+
+- Forward native Payload Pino logs to PostHog Logs.
+
 ## 0.3.0
 
 ### Minor Changes

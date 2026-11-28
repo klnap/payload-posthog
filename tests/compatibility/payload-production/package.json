@@ -15,7 +15,7 @@
     "next": "16.4.5",
     "payload": "3.94.1",
     "posthog-js": "1.454.2",
-    "posthog-node": "5.74.0",
+    "posthog-node": "6.2.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   }
