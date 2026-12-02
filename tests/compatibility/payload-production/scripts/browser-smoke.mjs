@@ -56,7 +56,7 @@ try {
     if (url.hostname === '127.0.0.1') {
       localResponses.push({ method: response.request().method(), path: url.pathname, status: response.status() })
     }
-    if (url.hostname.endsWith('posthog.com')) {
+    if (url.hostname === 'posthog.com' || url.hostname.endsWith('.posthog.com')) {
       posthogResponses.push({ host: url.host, path: url.pathname, status: response.status() })
     }
   })
