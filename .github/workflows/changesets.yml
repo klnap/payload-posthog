@@ -54,31 +54,17 @@ jobs:
     if: needs.prepare.outputs.mode == 'publish'
     runs-on: ubuntu-24.04
     permissions:
-      contents: write
       actions: write
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Create the Changesets release tag and dispatch the trusted publisher
+      - name: Dispatch the trusted publisher from main
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="$(node -p "require('./package.json').version")"
-          tag="v$version"
-          if tag_ref="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" 2>/dev/null)"; then
-            object_type="$(jq -r '.object.type' <<<"$tag_ref")"
-            object_sha="$(jq -r '.object.sha' <<<"$tag_ref")"
-            if [ "$object_type" = "tag" ]; then
-              tag_commit="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$object_sha" --jq '.object.sha')"
-            else
-              tag_commit="$object_sha"
-            fi
-            test "$tag_commit" = "$GITHUB_SHA" || { echo "$tag already points to $tag_commit, not $GITHUB_SHA"; exit 1; }
-          else
-            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
-              -f "ref=refs/tags/$tag" \
-              -f "sha=$GITHUB_SHA"
-          fi
-          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$tag" --field "version=$version"
+          test "$GITHUB_REF" = "refs/heads/main" || { echo "Release dispatch is restricted to main."; exit 1; }
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref main --field "version=$version"

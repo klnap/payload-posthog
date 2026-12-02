@@ -60,11 +60,130 @@ describe('exception privacy', () => {
             type: 'raw',
             frames: [
               {
-                filename: 'server.ts',
+                filename: '/srv/app/users/alice/server.ts',
                 function: 'loadUser',
                 lineno: 12,
                 colno: 3,
                 in_app: true,
+              },
+            ],
+          },
+        },
+      ],
+    })
+  })
+
+  it('preserves native exception relationship and source-map metadata while redacting messages', () => {
+    expect(
+      sanitizeExceptionProperties({
+        $exception_list: [
+          {
+            type: 'TypeError',
+            value: 'synthetic-password-canary',
+            mechanism: {
+              type: 'chained',
+              source: 'cause',
+              handled: true,
+              synthetic: false,
+              exception_id: 1,
+              parent_id: 0,
+            },
+            stacktrace: {
+              type: 'raw',
+              frames: [
+                {
+                  platform: 'node:javascript',
+                  filename: 'webpack-internal:///./src/server/thrower.ts',
+                  module: 'src/server/thrower.ts',
+                  function: 'throwError',
+                  lineno: 23,
+                  colno: 7,
+                  in_app: true,
+                  chunk_id: 'server-chunk-123',
+                },
+              ],
+            },
+          },
+        ],
+      })
+    ).toEqual({
+      $exception_list: [
+        {
+          type: 'TypeError',
+          value: 'Exception details redacted',
+          mechanism: {
+            type: 'chained',
+            source: 'cause',
+            handled: true,
+            synthetic: false,
+            exception_id: 1,
+            parent_id: 0,
+          },
+          stacktrace: {
+            type: 'raw',
+            frames: [
+              {
+                platform: 'node:javascript',
+                filename: 'webpack-internal:///./src/server/thrower.ts',
+                module: 'src/server/thrower.ts',
+                function: 'throwError',
+                lineno: 23,
+                colno: 7,
+                in_app: true,
+                chunk_id: 'server-chunk-123',
+              },
+            ],
+          },
+        },
+      ],
+    })
+  })
+
+  it('removes credentials from URL-shaped stack locations while retaining source paths', () => {
+    expect(
+      sanitizeExceptionProperties({
+        $exception_list: [
+          {
+            type: 'Error',
+            value: 'synthetic exception',
+            stacktrace: {
+              type: 'raw',
+              frames: [
+                {
+                  filename:
+                    'https://user:pass@cdn.example.test/app.js?token=synthetic-secret#chunk',
+                  abs_path: 'https://cdn.example.test/app.js?api_key=synthetic-secret#source',
+                  lineno: 8,
+                  colno: 4,
+                },
+                {
+                  filename: '//user:pass@cdn.example.test/app.js?token=synthetic-secret#chunk',
+                  lineno: 9,
+                  colno: 2,
+                },
+              ],
+            },
+          },
+        ],
+      })
+    ).toEqual({
+      $exception_list: [
+        {
+          type: 'Error',
+          value: 'Exception details redacted',
+          stacktrace: {
+            type: 'raw',
+            frames: [
+              {
+                filename: 'https://cdn.example.test/app.js',
+                abs_path: 'https://cdn.example.test/app.js',
+                lineno: 8,
+                colno: 4,
+              },
+              {
+                filename: '//cdn.example.test/app.js',
+                lineno: 9,
+                colno: 2,
               },
             ],
           },

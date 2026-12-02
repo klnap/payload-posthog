@@ -1,6 +1,7 @@
 node_modules/
 /graphify-out/
 dist/
+.dist-development/
 coverage/
 *.tsbuildinfo
 *.tgz
@@ -10,3 +11,10 @@ coverage/
 .turbo/
 .serena/
 /tests/compatibility/next/.next-*/
+example/**/node_modules/
+example/**/.next/
+example/**/.env
+example/**/.env.local
+example/**/data/
+!example/**/.env.example
+example/**/next-env.d.ts

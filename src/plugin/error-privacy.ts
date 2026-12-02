@@ -19,7 +19,31 @@ const safePropertyNames = new Set([
 
 const safeIdentifier = /^[\w.$<>[\]#-]{1,128}$/
 const safeHttpMethod = /^[A-Z]{1,16}$/
-const safeRouteSegment = /^[\w[\].$-]{1,128}$/
+const MAX_EXCEPTION_METADATA_LENGTH = 2_048
+
+function safeExceptionMetadata(value: unknown): string | undefined {
+  if (
+    typeof value !== 'string' ||
+    value.length === 0 ||
+    value.length > MAX_EXCEPTION_METADATA_LENGTH
+  ) {
+    return undefined
+  }
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index)
+    if (code < 0x20 || code === 0x7f) return undefined
+  }
+  return value
+}
+
+function safeSourceLocation(value: unknown): string | undefined {
+  const metadata = safeExceptionMetadata(value)
+  if (!metadata) return undefined
+
+  // Script URLs can carry credentials in user-info, query parameters, or fragments.
+  // Keep the path and build metadata PostHog needs for symbolication.
+  return metadata.replace(/^([a-z][a-z\d+.-]*:)?\/\/[^/@\s]+@/i, '$1//').split(/[?#]/, 1)[0]
+}
 
 export function sanitizeExceptionProperties(
   properties: Record<string | number, unknown>
@@ -93,8 +117,25 @@ function sanitizeException(value: unknown): Record<string, unknown> {
       ...(typeof mechanism.type === 'string' && safeIdentifier.test(mechanism.type)
         ? { type: mechanism.type }
         : {}),
+      ...(typeof mechanism.source === 'string' && safeIdentifier.test(mechanism.source)
+        ? { source: mechanism.source }
+        : {}),
       ...(typeof mechanism.handled === 'boolean' ? { handled: mechanism.handled } : {}),
+      ...(typeof mechanism.synthetic === 'boolean' ? { synthetic: mechanism.synthetic } : {}),
+      ...(Number.isSafeInteger(mechanism.exception_id) && (mechanism.exception_id as number) >= 0
+        ? { exception_id: mechanism.exception_id }
+        : {}),
+      ...(Number.isSafeInteger(mechanism.parent_id) && (mechanism.parent_id as number) >= 0
+        ? { parent_id: mechanism.parent_id }
+        : {}),
     }
+  }
+  if (typeof exception.module === 'string') {
+    const module = safeExceptionMetadata(exception.module)
+    if (module) safe.module = module
+  }
+  if (typeof exception.thread_id === 'number' && Number.isSafeInteger(exception.thread_id)) {
+    safe.thread_id = exception.thread_id
   }
   if (exception.stacktrace && typeof exception.stacktrace === 'object') {
     const stacktrace = exception.stacktrace as Record<string, unknown>
@@ -106,24 +147,34 @@ function sanitizeException(value: unknown): Record<string, unknown> {
           if (item.platform === 'node:javascript' || item.platform === 'web:javascript') {
             sanitized.platform = item.platform
           }
-          if (typeof item.function === 'string' && safeIdentifier.test(item.function)) {
-            sanitized.function = item.function
+          for (const key of [
+            'filename',
+            'function',
+            'module',
+            'abs_path',
+            'instruction_addr',
+            'addr_mode',
+            'chunk_id',
+          ]) {
+            const metadata =
+              key === 'filename' || key === 'abs_path'
+                ? safeSourceLocation(item[key])
+                : safeExceptionMetadata(item[key])
+            if (metadata) sanitized[key] = metadata
           }
-          if (typeof item.filename === 'string') {
-            const filename = item.filename.split(/[\\/]/).at(-1)
-            if (filename && safeRouteSegment.test(filename)) sanitized.filename = filename
-          }
-          if (typeof item.lineno === 'number' && Number.isInteger(item.lineno) && item.lineno > 0) {
-            sanitized.lineno = item.lineno
-          }
-          if (typeof item.colno === 'number' && Number.isInteger(item.colno) && item.colno > 0) {
-            sanitized.colno = item.colno
+          for (const key of ['lineno', 'colno']) {
+            if (typeof item[key] === 'number' && Number.isSafeInteger(item[key]) && item[key] > 0) {
+              sanitized[key] = item[key]
+            }
           }
           if (typeof item.in_app === 'boolean') sanitized.in_app = item.in_app
           return [sanitized]
         })
       : []
-    safe.stacktrace = { type: 'raw', frames }
+    safe.stacktrace = {
+      ...(stacktrace.type === 'raw' ? { type: 'raw' } : {}),
+      frames,
+    }
   }
   return safe
 }

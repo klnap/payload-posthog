@@ -35,18 +35,27 @@
   },
   "files": [
     "dist",
-    "docs",
+    "docs/observability.md",
+    "docs/performance.md",
     "README.md",
+    "MIGRATING.md",
     "CHANGELOG.md",
+    "SECURITY.md",
     "LICENSE"
   ],
   "scripts": {
+    "dev": "bun scripts/dev.ts",
+    "dev:package": "bun scripts/watch.ts",
+    "dev:payload": "bun scripts/dev.ts payload",
+    "dev:next": "bun scripts/dev.ts next",
+    "seed": "cd example/payload && bun run seed",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "bun test src",
     "check:exports": "bun scripts/check-exports.mjs",
     "changeset": "changeset",
     "changeset:version": "changeset version",
     "changeset:version-check": "bun run changeset:version && bun run lint && bun run lint:oxlint && bun run typecheck && bun run knip && bun test src && bun run build && bun test tests/compatibility/bootstrap-runtime.test.ts && bun run check:exports && bun run check:package && bun run check:release",
+    "audit:security": "bun scripts/security-exception.ts",
     "lint": "biome check .",
     "format": "biome format --write .",
     "lint:oxlint": "oxlint --config .oxlintrc.json --deny-warnings --no-error-on-unmatched-pattern",
@@ -100,6 +109,11 @@
     "node": "^24.22.3 || >=26.13.1"
   },
   "packageManager": "bun@1.4.5",
+  "workspaces": [
+    ".",
+    "example/payload",
+    "example/next"
+  ],
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"

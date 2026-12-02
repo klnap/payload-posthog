@@ -50,7 +50,18 @@ await cp(resolve(outputRoot, 'payload-posthog.tgz'), resolve(appRoot, 'payload-p
 
 templatePackage.scripts['generate:importmap'] = 'payload generate:importmap'
 await writeFile(resolve(appRoot, 'package.json'), JSON.stringify(templatePackage, null, 2))
-await run('bun', ['install'], { cwd: appRoot, name: 'install' })
+// The fixture lock may describe an older package stored at this same tarball path.
+await rm(resolve(appRoot, 'bun.lock'), { force: true })
+await run('bun', ['install', '--force'], { cwd: appRoot, name: 'install' })
+const installedPackage = JSON.parse(
+  await Bun.file(resolve(appRoot, 'node_modules/@klnap/payload-posthog/package.json')).text()
+)
+const expectedPackage = JSON.parse(await Bun.file(resolve(packageRoot, 'package.json')).text())
+if (installedPackage.version !== expectedPackage.version) {
+  throw new Error(
+    `Expected packed @klnap/payload-posthog ${expectedPackage.version}, installed ${installedPackage.version}`
+  )
+}
 
 for (const [name, bootstrap, plugin] of [
   ['omit', 'omit', '1'],

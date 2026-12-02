@@ -37,6 +37,19 @@ export function PostHogProbe() {
       >
         Toggle synthetic password
       </button>
+      <button
+        onClick={() => {
+          const runId =
+            (window as Window & { __payloadPosthogHostedRunId?: string })
+              .__payloadPosthogHostedRunId ?? 'unspecified-run'
+          posthog.captureException(new Error(`synthetic-source-map-probe-${runId}`), {
+            run_id: runId,
+          })
+        }}
+        type='button'
+      >
+        Trigger source-map probe
+      </button>
     </section>
   )
 }
