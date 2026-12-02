@@ -20,9 +20,12 @@
       "!!**/.changeset/*.md",
       "!!**/.next*",
       "!!**/.test-output",
+      "!!security/audit-results",
       "!!**/.serena",
       "!!**/tests/compatibility/next",
-      "!!**/tests/compatibility/payload-production"
+      "!!**/tests/compatibility/payload-production",
+      "!!example/**/importMap.js",
+      "!!example/**/payload-types.ts"
     ]
   },
   "formatter": {

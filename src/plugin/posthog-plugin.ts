@@ -165,6 +165,7 @@ export function postHog(options: PayloadPostHogOptions): Plugin {
                 bootstrapFlags,
                 identityCollections: authCollections,
                 identify: identifyEnabled ? { properties: identifyProperties } : null,
+                browserErrorTracking: payload.errorTracking?.browser,
                 conversations: conversations
                   ? {
                       endpoint: conversationsIdentityURL(config.routes?.api),

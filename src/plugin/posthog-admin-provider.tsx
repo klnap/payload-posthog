@@ -1,4 +1,5 @@
 import type { BootstrapFlagsConfig } from '@posthog/next'
+import type { ExceptionAutoCaptureConfig } from 'posthog-js'
 import type { ReactNode } from 'react'
 import type { NativeAuthRoutes } from '../redaction/url-redaction'
 import { normalizeClientOptions } from './normalize-client-options'
@@ -16,6 +17,7 @@ export type PostHogAdminProviderProps = {
   identityCollections: string[]
   nativeRoutes: NativeAuthRoutes
   identify: { properties: Record<string, string> } | null
+  browserErrorTracking?: false | true | ExceptionAutoCaptureConfig
   conversations: { endpoint: string; launcher: 'visible' | 'hidden' } | null
 }
 
@@ -32,6 +34,7 @@ export async function PostHogAdminProvider({
   identityCollections,
   nativeRoutes,
   identify,
+  browserErrorTracking,
   conversations,
 }: PostHogAdminProviderProps) {
   if (!apiKey) return <>{children}</>
@@ -45,7 +48,11 @@ export async function PostHogAdminProvider({
       apiKey={apiKey}
       bootstrapFlags={bootstrapFlags}
       serverOptions={serverOptions}
-      clientOptions={normalizeClientOptions(clientOptions, conversations !== null)}
+      clientOptions={normalizeClientOptions(
+        clientOptions,
+        conversations !== null,
+        browserErrorTracking
+      )}
     >
       <PostHogAdminClientTools
         identityCollections={identityCollections}

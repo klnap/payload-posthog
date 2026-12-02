@@ -1,4 +1,5 @@
 import type { BootstrapFlagsConfig, PostHogProviderProps } from '@posthog/next'
+import type { ExceptionAutoCaptureConfig } from 'posthog-js'
 import type { PostHogOptions } from 'posthog-node'
 import type { PayloadErrorCaptureContext } from './payload-error-tracking'
 
@@ -56,6 +57,8 @@ export type PayloadPostHogOptions = {
     /** Captures unexpected Payload REST errors on the server. Defaults to enabled. */
     errorTracking?: {
       enabled?: boolean
+      /** Optional native browser exception capture override. Omit to respect native client and project settings. */
+      browser?: false | true | ExceptionAutoCaptureConfig
       /** Server-only filter applied after expected HTTP 4xx errors are suppressed. */
       shouldCapture?: (context: PayloadErrorCaptureContext) => boolean | Promise<boolean>
     }

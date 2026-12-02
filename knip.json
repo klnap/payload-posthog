@@ -1,10 +1,24 @@
 {
-  "entry": [
-    "src/exports/index.ts",
-    "src/exports/admin.ts",
-    "src/exports/client.ts",
-    "src/exports/next-config.ts",
-    "src/exports/instrumentation.ts"
-  ],
-  "project": ["src/**/*.{ts,tsx}", "scripts/**/*.mjs"]
+  "workspaces": {
+    ".": {
+      "entry": [
+        "src/exports/index.ts",
+        "src/exports/admin.ts",
+        "src/exports/client.ts",
+        "src/exports/next-config.ts",
+        "src/exports/instrumentation.ts",
+        "scripts/**/*.mjs"
+      ],
+      "project": ["src/**/*.{ts,tsx}", "scripts/**/*.{ts,mjs}"],
+      "ignoreUnresolved": ["scripts/watch.ts"]
+    },
+    "example/payload": {
+      "entry": ["src/**/*.{ts,tsx}", "scripts/**/*.ts"],
+      "project": ["**/*.{ts,tsx}"]
+    },
+    "example/next": {
+      "entry": ["src/**/*.{ts,tsx}"],
+      "project": ["**/*.{ts,tsx}"]
+    }
+  }
 }

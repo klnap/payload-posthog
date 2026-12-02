@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "package": "@klnap/payload-posthog",
+  "sourceVersion": "0.4.0",
+  "releaseVersion": "0.4.1",
+  "approvedAt": "2026-12-02T22:44:47.000Z",
+  "expiresAt": "2026-12-16T22:44:47.000Z",
+  "maxValidityDays": 14,
+  "authorizationRecord": "The maintainer explicitly authorized a release-scoped exception for GHSA-c8p4-j97h-3vg8 and GHSA-834v-8h66-3h79 in the 2026-12-02 release request. This is not a security finding suppression or a claim that the vulnerable versions are safe.",
+  "auditBaseline": {
+    "command": "bun audit --json",
+    "bunVersion": "1.4.5",
+    "exitCode": 1,
+    "uniqueAdvisories": 3,
+    "high": 2,
+    "moderate": 1,
+    "rawReportPath": "security/audit-results/0.4.1-bun-audit.json",
+    "rawStderrPath": "security/audit-results/0.4.1-bun-audit.stderr",
+    "rawExitCodePath": "security/audit-results/0.4.1-bun-audit.exit-code",
+    "rawReportSha256": "488fe0378faad8da4a6f8b56f1ef4d1cea625fce41b308cfcc65d0cc1c1b1cd2",
+    "lockSha256": "bc3106de7548e560f61f358481144b46576bf307519463bea466569acf42ecd9",
+    "compareAllFindingsExactly": true
+  },
+  "publishedConsumer": {
+    "packageVersion": "0.4.0",
+    "tarballSha512": "f9407710b220f0f4fd6740c60ecdfbab203175bd4b34c5a177cebd315f17de632982fda4637493755f3735b0f6ad5bead8ad1656e2fcd311174fba59bcc75379",
+    "auditPath": "security/audit-results/0.4.1-published-consumer-npm-audit.json",
+    "auditExitCodePath": "security/audit-results/0.4.1-published-consumer-npm-audit.exit-code",
+    "auditSha256": "939d10ecd46cae4585693c747c32dc2929c1b0569eb40378b5eb9a4c51667b87"
+  },
+  "exposure": {
+    "dependencyPath": "example/payload > @payloadcms/richtext-lexical@3.94.1 > @lexical/headless@0.50.0 > happy-dom@20.14.6",
+    "upstreamConstraint": "The latest compatible stable Payload richtext-lexical range still resolves Lexical headless 0.50.0, whose happy-dom range is ^20.9.0. The upstream 21.0.4 remediation cannot be consumed without an unsupported override or unrelated Payload/Lexical upgrade.",
+    "distribution": "The exact published package dependency graph contains no Payload Lexical, @lexical/headless, or happy-dom dependency. The clean realistic consumer npm audit of the published 0.4.0 artifact reports zero vulnerabilities. The example workspace is excluded by the npm file allowlist.",
+    "exploitPrerequisites": "The playground does not import the Happy DOM entrypoint or parse attacker-controlled HTML through @lexical/headless/dom. SSRF requires using that DOM parsing path with attacker-controlled markup and resource loading; host code execution requires enabling JavaScript evaluation and processing attacker-controlled content. Current playground inputs are controlled local development data and the vulnerable API path is not used.",
+    "residualRisk": "This remains a high-severity transitive development/playground dependency risk until supported Payload/Lexical versions consume happy-dom 21.0.4 or newer. Do not introduce use of the headless Happy DOM parsing path on untrusted markup or enable JavaScript evaluation. Reassess immediately when the compatible upstream dependency graph changes."
+  },
+  "advisories": [
+    {
+      "id": "GHSA-834v-8h66-3h79",
+      "package": "happy-dom",
+      "severity": "high",
+      "installedVersion": "20.14.6",
+      "vulnerableRange": ">=17.0.0 <=21.0.3",
+      "fixedVersion": "21.0.4",
+      "dependencyPath": "example/payload > @payloadcms/richtext-lexical@3.94.1 > @lexical/headless@0.50.0 > happy-dom@20.14.6"
+    },
+    {
+      "id": "GHSA-c8p4-j97h-3vg8",
+      "package": "happy-dom",
+      "severity": "high",
+      "installedVersion": "20.14.6",
+      "vulnerableRange": "<=20.14.6",
+      "fixedVersion": "21.0.0",
+      "dependencyPath": "example/payload > @payloadcms/richtext-lexical@3.94.1 > @lexical/headless@0.50.0 > happy-dom@20.14.6"
+    }
+  ]
+}

@@ -10,19 +10,20 @@ Payload and `@payloadcms/ui` 3.94.1, `@posthog/next` 0.11.1 (`@posthog/react`, `
 
 - Telemetry runs inside the Payload Admin provider (`admin.components.providers`) for every Admin view, independent of authentication state and of the route. Custom Admin base paths and nested custom views are inside this scope.
 - Arbitrary Next.js routes outside the Admin provider are not instrumented.
-- The package does not classify routes, does not gate telemetry by route or authentication flow, and does not start or stop Replay or autocapture.
+- The package does not classify routes or gate telemetry by route or authentication flow. Replay, autocapture, and browser exception capture follow native SDK/project settings unless explicitly overridden through the plugin API.
 
 ## 3. Provider and SDK ownership
 
 - One `PostHogProvider` from `@posthog/next` (`PostHogAdminProvider`). `usePostHog()` returns the single browser instance.
-- `clientOptions` are passed to the provider. Initialization, sessions, persistence, consent, remote configuration, Replay, autocapture, and exception capture belong to posthog-js.
+- `clientOptions` are passed to the provider. Initialization, sessions, persistence, consent, remote configuration, Replay, and autocapture belong to posthog-js.
 - Defaults the plugin sets, each overridable by an explicit host value:
   - `capture_pageview: false` (the pageview owner is the plugin's `PostHogPageView`; see §5).
   - `save_referrer: false`, `save_campaign_params: false`: referrers and campaign values can carry a previous page's query values.
   - `disable_capture_url_hashes: true`.
   - `session_recording.maskAllInputs: false` and `session_recording.maskInputOptions.password: true`. The password setting is forced even when the host overrides other masking options. Host keys such as `maskTextSelector` are preserved.
   - `disable_conversations: true` unless `payload.conversations` is configured.
-- Not set by the plugin: `autocapture`, `disable_session_recording`, `capture_exceptions`. These keep posthog-js and project defaults.
+- Not set by the plugin: `autocapture` and `disable_session_recording`; their behavior follows posthog-js and project settings.
+- Browser exception capture follows native `capture_exceptions` and PostHog project settings by default. Explicit `payload.errorTracking.browser` is passed as native `clientOptions.capture_exceptions` before provider initialization and takes precedence over `clientOptions.capture_exceptions`, so it applies before the first Admin view.
 - `serverOptions` and `bootstrapFlags` pass to `@posthog/next`. Function-valued options are rejected at configuration time because they cannot cross Payload's serialized provider props.
 
 ## 4. Identity
@@ -59,9 +60,12 @@ Native URL behavior: `$current_url` includes the path and query. Password-reset 
 ## 7. Error tracking
 
 - Browser: native `capture_exceptions`. Observed: an uncaught exception's message reached the sink (`$exception`).
+- Browser exception autocapture is SDK/project controlled by default. Native `ExceptionAutoCaptureConfig` is accepted through explicit `payload.errorTracking.browser`; `false` disables it. The setting is applied during SDK initialization, before first-view capture can begin.
 - Server: `payload.afterError` hook with `posthog-node`. Expected HTTP 4xx errors are not sent. `shouldCapture` runs after that check. The hook's errors are caught and do not change the response. The actor is the trusted `req.user` collection and ID, falling back to the Admin user collection. Sanitization (`src/plugin/error-privacy.ts`) keeps an allowlist of event properties and redacts exception values.
 - Next.js: `registerPostHog` and `capturePostHogError` wrap `@posthog/next` `createOnRequestError` with the same sanitization. The host composes them into its instrumentation.
-- Not implemented: correlation of server errors with browser session IDs. The package has no verified transport for a session ID.
+- Browser-to-Payload correlation uses the native `@posthog/next`/`posthog-js` `tracing_headers` option. `@posthog/next` 0.11.1 defaults it to the current hostname; host `clientOptions.tracing_headers` can specify other hostnames. The SDK injects `X-POSTHOG-SESSION-ID`, `X-POSTHOG-WINDOW-ID`, and `X-POSTHOG-DISTINCT-ID` on matching fetch/XHR requests. Matching is exact `URL.hostname` and ignores scheme, port, and path; other ports or schemes on a listed hostname receive the headers, while subdomains and similar hostnames do not. This native limitation is verified with a production browser and local echo endpoints.
+- The Payload `afterError` hook accepts only bounded UUID-form session and window headers and attaches them as native `$session_id`/`$window_id` event properties. The event distinct ID comes only from authenticated `req.user` and the configured Payload collection. For authenticated requests, a supplied browser distinct ID is compared only to detect inconsistent context; a mismatch drops session/window correlation without changing the event identity. Missing or malformed session metadata leaves the error associated with the authenticated person only. No global mutable request state is used.
+- Newly verified in a packed Payload 3.94.1 production consumer with headless Chromium 159 and a local protocol sink: after synthetic login, a browser `fetch('/api/posts')` carried the SDK's distinct, session, and window headers. A controlled REST failure returned the original HTTP 500 response; the actual `posthog-node` `$exception` wire event used the canonical authenticated Payload distinct ID and the exact browser session/window IDs, and exception details were sanitized. A conflicting browser distinct ID now causes the plugin to omit session/window correlation while retaining only the trusted Payload identity; focused tests also cover that case and concurrent requests. This establishes outgoing browser-to-server correlation for same-host fetch in the tested fixture, not hosted ingestion or visible linkage to a hosted Replay. The header has no freshness proof, so the server cannot independently establish ownership or reject an expired-but-well-formed session; the browser SDK rotates session IDs. Request-related Pino records remain uncorrelated because the shared Payload logger has no request identity context in this integration.
 
 ### Payload Logs
 

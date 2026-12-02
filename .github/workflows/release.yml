@@ -1,8 +1,6 @@
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
       version:
@@ -13,74 +11,105 @@ on:
 permissions: {}
 
 concurrency:
-  group: release-${{ github.ref_name }}
+  group: release-${{ inputs.version || github.run_id }}
   cancel-in-progress: false
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     outputs:
+      package-name: ${{ steps.meta.outputs.package-name }}
       version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
       sha256: ${{ steps.pack.outputs.sha256 }}
+      sha512: ${{ steps.pack.outputs.sha512 }}
+      sri: ${{ steps.pack.outputs.sri }}
+      tarball-name: ${{ steps.pack.outputs.tarball-name }}
+      source-sha: ${{ github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          no-cache: true
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Check tag and branch
+      - name: Validate release source and existing tag state
         id: meta
         env:
-          TAG: ${{ github.ref_name }}
-          VERSION: ${{ inputs.version }}
+          EXPECTED_VERSION: ${{ inputs.version }}
         run: |
           version="$(node -p "require('./package.json').version")"
-          test "v$version" = "$TAG" || { echo "Tag $TAG does not match package version $version"; exit 1; }
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
-            test "$version" = "$VERSION" || { echo "Dispatched version $VERSION does not match package version $version"; exit 1; }
+          test "$GITHUB_REF" = "refs/heads/main" || { echo "Release runs are restricted to main."; exit 1; }
+          test "$version" = "$EXPECTED_VERSION" || { echo "Requested $EXPECTED_VERSION but package.json is $version."; exit 1; }
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "Release source is not on main."; exit 1; }
+          tag="v$version"
+          if git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then
+            tag_sha="$(git rev-list -n 1 "$tag")"
+            test "$tag_sha" = "$GITHUB_SHA" || { echo "$tag points to $tag_sha, not $GITHUB_SHA; refusing publication."; exit 1; }
           fi
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "Tag commit is not on main"; exit 1; }
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          {
+            echo "version=$version"
+            echo "package-name=$(node -p "require('./package.json').name")"
+            echo "tag=$tag"
+          } >> "$GITHUB_OUTPUT"
       - run: bun install --frozen-lockfile
+      - name: Validate the release-scoped security exception
+        env:
+          SECURITY_EXCEPTION_RELEASE: 0.4.1
+          SECURITY_AUDIT_OUTPUT: ${{ runner.temp }}/payload-posthog-security-audit.json
+        run: bun run audit:security
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-security-audit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/payload-posthog-security-audit.json
+          if-no-files-found: error
+          retention-days: 30
       - run: bun run lint
       - run: bun run lint:oxlint
       - run: bun run typecheck
+      - run: bun run build
       - run: bun run knip
       - run: bun test src
-      - run: bun run build
+      - run: bun test tests/release-artifact.test.ts
       - run: bun test tests/compatibility/bootstrap-runtime.test.ts
       - run: bun run check:exports
       - run: bun run check:package
-      - name: Pack the release tarball
+      - run: bun run check:release
+      - name: Pack the exact release artifact
         id: pack
+        env:
+          PACKAGE_NAME: ${{ steps.meta.outputs.package-name }}
+          PACKAGE_VERSION: ${{ steps.meta.outputs.version }}
+          EXPECTED_REPOSITORY: git+https://github.com/${{ github.repository }}.git
         run: |
           mkdir release
-          npm pack --silent --pack-destination release
-          cd release
-          echo "sha256=$(sha256sum ./*.tgz | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-      - run: bun run check:release
+          npm pack --ignore-scripts --silent --pack-destination release
+          PACK_DIR=release node scripts/verify-release-artifact.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-tarball
           path: release/*.tgz
           if-no-files-found: error
+          retention-days: 7
 
   publish:
     needs: validate
-    runs-on: ubuntu-latest
+    if: needs.validate.result == 'success'
+    runs-on: ubuntu-24.04
     environment: npm
     permissions:
       contents: read
       id-token: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -89,49 +118,176 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-tarball
-      - name: Publish the validated tarball with provenance
+          path: ${{ runner.temp }}/release-tarball
+      - name: Verify the downloaded immutable artifact
         env:
-          VERSION: ${{ needs.validate.outputs.version }}
+          PACK_DIR: ${{ runner.temp }}/release-tarball
+          PACKAGE_NAME: ${{ needs.validate.outputs.package-name }}
+          PACKAGE_VERSION: ${{ needs.validate.outputs.version }}
           EXPECTED_SHA256: ${{ needs.validate.outputs.sha256 }}
+          EXPECTED_SHA512: ${{ needs.validate.outputs.sha512 }}
+          EXPECTED_REPOSITORY: git+https://github.com/${{ github.repository }}.git
+        run: node scripts/verify-release-artifact.mjs
+      - name: Publish only when the registry does not already contain this exact artifact
+        env:
+          PACKAGE_NAME: ${{ needs.validate.outputs.package-name }}
+          PACKAGE_VERSION: ${{ needs.validate.outputs.version }}
+          EXPECTED_SRI: ${{ needs.validate.outputs.sri }}
+          TARBALL_NAME: ${{ needs.validate.outputs.tarball-name }}
+          PACK_DIR: ${{ runner.temp }}/release-tarball
         run: |
-          echo "$EXPECTED_SHA256  klnap-payload-posthog-$VERSION.tgz" | sha256sum --check
-          # A re-run after a partial release must not republish or overwrite a version.
-          if npm view "@klnap/payload-posthog@$VERSION" version >/dev/null 2>&1; then
-            echo "@klnap/payload-posthog@$VERSION is already on npm; skipping publish."
+          spec="$PACKAGE_NAME@$PACKAGE_VERSION"
+          set +e
+          registry_version="$(npm view "$spec" version --json 2>registry-error.txt)"
+          registry_status=$?
+          set -e
+          if [ "$registry_status" -eq 0 ]; then
+            test "$(tr -d '"[:space:]' <<<"$registry_version")" = "$PACKAGE_VERSION" || { echo "Registry returned an unexpected version for $spec."; exit 1; }
+            registry_integrity="$(npm view "$spec" dist.integrity --json)"
+            node --input-type=module - "$EXPECTED_SRI" "$registry_integrity" <<'NODE'
+          const [expected, raw] = process.argv.slice(2);
+          const actual = JSON.parse(raw);
+          if (!String(actual).split(/\s+/).includes(expected)) {
+            throw new Error("The registry already contains this version with a different integrity; refusing to overwrite or create release metadata.");
+          }
+          NODE
+            echo "$spec already has the exact verified tarball; skipping publication for safe recovery."
+          elif grep -Eq 'E404|404 Not Found|No match found' registry-error.txt; then
+            npm publish "$PACK_DIR/$TARBALL_NAME" --provenance --access public
           else
-            npm publish "./klnap-payload-posthog-$VERSION.tgz" --provenance --access public
+            cat registry-error.txt >&2
+            echo "Could not establish registry state; refusing to publish." >&2
+            exit "$registry_status"
           fi
 
-  github-release:
+  verify-publication:
     needs: [validate, publish]
-    runs-on: ubuntu-latest
+    if: needs.validate.result == 'success' && needs.publish.result == 'success'
+    runs-on: ubuntu-24.04
     permissions:
-      contents: write
+      contents: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-tarball
-      - name: Create the GitHub release once npm matches the validated tarball
+          path: ${{ runner.temp }}/release-tarball
+      - name: Wait for registry visibility and verify exact integrity and provenance
         env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.validate.outputs.version }}
-          TAG: ${{ github.ref_name }}
+          PACKAGE_NAME: ${{ needs.validate.outputs.package-name }}
+          PACKAGE_VERSION: ${{ needs.validate.outputs.version }}
+          EXPECTED_SRI: ${{ needs.validate.outputs.sri }}
+          EXPECTED_SHA512: ${{ needs.validate.outputs.sha512 }}
+          PACK_DIR: ${{ runner.temp }}/release-tarball
+          TARBALL_NAME: ${{ needs.validate.outputs.tarball-name }}
         run: |
-          tgz="klnap-payload-posthog-$VERSION.tgz"
-          local_integrity="sha512-$(openssl dgst -sha512 -binary "$tgz" | base64 -w0)"
+          spec="$PACKAGE_NAME@$PACKAGE_VERSION"
+          attestation_url=""
           for attempt in {1..30}; do
-            if npm_integrity="$(npm view "@klnap/payload-posthog@$VERSION" dist.integrity 2>/dev/null)"; then
-              break
+            served_version="$(npm view "$spec" version --json 2>/dev/null | tr -d '"[:space:]' || true)"
+            if [ "$served_version" = "$PACKAGE_VERSION" ]; then
+              integrity="$(npm view "$spec" dist.integrity --json)"
+              node --input-type=module - "$EXPECTED_SRI" "$integrity" <<'NODE'
+          const [expected, raw] = process.argv.slice(2);
+          const actual = JSON.parse(raw);
+          if (!String(actual).split(/\s+/).includes(expected)) {
+            throw new Error("Published registry integrity does not match the verified tarball.");
+          }
+          NODE
+              attestation_url="$(npm view "$spec" dist.attestations.url --json 2>/dev/null | tr -d '"[:space:]' || true)"
+              if [ -n "$attestation_url" ]; then break; fi
             fi
-            echo "npm has not indexed @klnap/payload-posthog@$VERSION yet (attempt $attempt/30)"
+            echo "Waiting for npm to serve $spec and provenance (attempt $attempt/30)."
             sleep 10
           done
-          test -n "$npm_integrity" || { echo "npm did not index @klnap/payload-posthog@$VERSION within 5 minutes"; exit 1; }
-          test "$local_integrity" = "$npm_integrity" || { echo "npm tarball differs from the validated tarball"; exit 1; }
-          tar -xzOf "$tgz" package/CHANGELOG.md | awk -v v="$VERSION" '$0 ~ "^## \\[?"v"\\]?" {f=1; next} /^## / {f=0} f' > notes.md
-          test -s notes.md || { echo "No CHANGELOG section for $VERSION"; exit 1; }
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$tgz" --repo "$GITHUB_REPOSITORY" --clobber
+          test -n "$attestation_url" || { echo "npm did not serve provenance for $spec within five minutes; do not republish. Rerun verification after registry indexing."; exit 1; }
+          verify_dir="$(mktemp -d)"
+          trap 'rm -rf "$verify_dir"' EXIT
+          npm install --prefix "$verify_dir" --ignore-scripts --no-audit --no-fund --legacy-peer-deps "$spec"
+          npm audit signatures --prefix "$verify_dir"
+          changelog_version="$(grep -F -m1 "## $PACKAGE_VERSION" CHANGELOG.md || true)"
+          test -n "$changelog_version" || { echo "CHANGELOG.md has no entry for $PACKAGE_VERSION."; exit 1; }
+          echo "Verified registry integrity, npm provenance/signatures and changelog for $spec."
+  create-release:
+    needs: [validate, publish, verify-publication]
+    if: needs.validate.result == 'success' && needs.publish.result == 'success' && needs.verify-publication.result == 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-tarball
+          path: ${{ runner.temp }}/release-tarball
+      - name: Create or verify the source tag and GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+          RELEASE_SOURCE_SHA: ${{ needs.validate.outputs.source-sha }}
+          PACKAGE_VERSION: ${{ needs.validate.outputs.version }}
+          PACKAGE_NAME: ${{ needs.validate.outputs.package-name }}
+          EXPECTED_SHA256: ${{ needs.validate.outputs.sha256 }}
+          PACK_DIR: ${{ runner.temp }}/release-tarball
+          TARBALL_NAME: ${{ needs.validate.outputs.tarball-name }}
+        run: |
+          ref="repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG"
+          if existing_ref="$(gh api "$ref" 2>/dev/null)"; then
+            object_type="$(jq -r '.object.type' <<<"$existing_ref")"
+            object_sha="$(jq -r '.object.sha' <<<"$existing_ref")"
+            if [ "$object_type" = "tag" ]; then
+              tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$object_sha" --jq '.object.sha')"
+            else
+              tag_sha="$object_sha"
+            fi
+            test "$tag_sha" = "$RELEASE_SOURCE_SHA" || { echo "$RELEASE_TAG points to $tag_sha, not $RELEASE_SOURCE_SHA."; exit 1; }
           else
-            gh release create "$TAG" "$tgz" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --notes-file notes.md
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f "ref=refs/tags/$RELEASE_TAG" \
+              -f "sha=$RELEASE_SOURCE_SHA"
           fi
+
+          notes_file="$(mktemp)"
+          trap 'rm -f "$notes_file"' EXIT
+          awk -v v="$PACKAGE_VERSION" '$0 ~ "^## \\[?"v"\\]?" {f=1; next} /^## / {f=0} f' CHANGELOG.md > "$notes_file"
+          test -s "$notes_file" || { echo "No CHANGELOG section for $PACKAGE_VERSION."; exit 1; }
+
+          if release_json="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" 2>/dev/null)"; then
+            test "$(jq -r '.tag_name' <<<"$release_json")" = "$RELEASE_TAG" || { echo "Existing GitHub release tag identity conflicts."; exit 1; }
+            test "$(jq -r '.draft' <<<"$release_json")" = "false" || { echo "Existing GitHub release is a draft; refusing to modify it."; exit 1; }
+            test "$(jq -r '.prerelease' <<<"$release_json")" = "false" || { echo "Existing GitHub release is a prerelease; refusing to modify it."; exit 1; }
+            asset_digest="$(jq -r --arg name "$TARBALL_NAME" '[.assets[] | select(.name == $name)][0].digest // empty' <<<"$release_json")"
+            if [ -n "$asset_digest" ]; then
+              test "$asset_digest" = "sha256:$EXPECTED_SHA256" || { echo "Existing release asset digest conflicts; refusing to overwrite it."; exit 1; }
+            else
+              if jq -e --arg name "$TARBALL_NAME" '.assets[]? | select(.name == $name)' <<<"$release_json" >/dev/null; then
+                echo "Existing release asset has no verifiable digest; refusing to overwrite it." >&2
+                exit 1
+              fi
+              gh release upload "$RELEASE_TAG" "$PACK_DIR/$TARBALL_NAME" --repo "$GITHUB_REPOSITORY"
+            fi
+          else
+            gh release create "$RELEASE_TAG" "$PACK_DIR/$TARBALL_NAME" \
+              --repo "$GITHUB_REPOSITORY" --verify-tag --title "$RELEASE_TAG" --notes-file "$notes_file"
+          fi
+
+          ref_json="$(gh api "$ref")"
+          object_type="$(jq -r '.object.type' <<<"$ref_json")"
+          object_sha="$(jq -r '.object.sha' <<<"$ref_json")"
+          if [ "$object_type" = "tag" ]; then
+            tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$object_sha" --jq '.object.sha')"
+          else
+            tag_sha="$object_sha"
+          fi
+          test "$tag_sha" = "$RELEASE_SOURCE_SHA" || { echo "Release tag does not resolve to the validated source commit."; exit 1; }
+          echo "Verified registry publication, source tag and GitHub release for $PACKAGE_NAME@$PACKAGE_VERSION."

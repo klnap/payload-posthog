@@ -8,6 +8,18 @@ export type PayloadErrorCaptureContext = {
   status?: number
 }
 
+const SESSION_ID_HEADER = 'x-posthog-session-id'
+const WINDOW_ID_HEADER = 'x-posthog-window-id'
+const DISTINCT_ID_HEADER = 'x-posthog-distinct-id'
+// Current posthog-js uses UUIDv7 session IDs; accept all RFC UUID versions for persisted
+// sessions and compatible SDK configurations. A header is correlation metadata, never identity.
+const POSTHOG_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+function readCorrelationId(req: { headers?: Headers }, name: string): string | undefined {
+  const value = req.headers?.get(name)
+  return value && value.length <= 36 && POSTHOG_ID.test(value) ? value : undefined
+}
+
 type PayloadErrorTrackingOptions = {
   getClient: () => PostHog
   /** Admin user collection, used when the request carries no authenticated collection. */
@@ -49,6 +61,15 @@ export function createPayloadAfterErrorHook({
         userCollection && (typeof userId === 'string' || typeof userId === 'number')
           ? payloadDistinctId(userCollection, userId)
           : undefined
+      // Only accept PostHog's bounded UUID metadata. Never use X-POSTHOG-DISTINCT-ID as
+      // authentication or event identity: req.user is the authoritative Payload principal.
+      const browserDistinctId = req.headers?.get(DISTINCT_ID_HEADER) ?? null
+      const distinctIdMismatch =
+        distinctId !== undefined && browserDistinctId !== null && browserDistinctId !== distinctId
+      // A stale or forged browser identity makes its session context inconsistent. Drop the
+      // correlation metadata rather than associating an authenticated server error to that session.
+      const sessionId = distinctIdMismatch ? undefined : readCorrelationId(req, SESSION_ID_HEADER)
+      const windowId = sessionId ? readCorrelationId(req, WINDOW_ID_HEADER) : undefined
       // Payload awaits afterError hooks before responding. Do not hold the original error response
       // for ingestion; failures are swallowed below.
       void client
@@ -56,6 +77,8 @@ export function createPayloadAfterErrorHook({
           distinctId,
           properties: {
             source: 'payload',
+            ...(sessionId ? { $session_id: sessionId } : {}),
+            ...(windowId ? { $window_id: windowId } : {}),
             ...(collection?.slug ? { collection: collection.slug } : {}),
             ...(typeof status === 'number' ? { status_code: status } : {}),
           },

@@ -41,10 +41,47 @@ describe('postHog', () => {
       identityCollections: ['users'],
       nativeRoutes: { adminRoute: '/admin', resetRoute: '/reset' },
       identify: { properties: { email: 'email' } },
+      browserErrorTracking: undefined,
       conversations: null,
     })
     expect(result.hooks?.afterError).toHaveLength(1)
     expect(result.endpoints ?? []).toHaveLength(0)
+  })
+
+  it('passes explicit native browser exception controls and opt-out to provider props', () => {
+    expect(
+      providerProps(
+        apply({
+          apiKey: 'phc_public',
+          payload: {
+            errorTracking: {
+              browser: { capture_unhandled_errors: true, capture_console_errors: false },
+            },
+          },
+        })
+      ).browserErrorTracking
+    ).toEqual({ capture_unhandled_errors: true, capture_console_errors: false })
+    expect(
+      providerProps(apply({ apiKey: 'phc_public', payload: { errorTracking: { browser: false } } }))
+        .browserErrorTracking
+    ).toBe(false)
+  })
+
+  it('leaves native client and project exception capture settings in control by default', () => {
+    expect(providerProps(apply({ apiKey: 'phc_public' })).browserErrorTracking).toBeUndefined()
+    expect(
+      providerProps(apply({ apiKey: 'phc_public', clientOptions: { capture_exceptions: false } }))
+        .browserErrorTracking
+    ).toBeUndefined()
+    expect(
+      providerProps(
+        apply({
+          apiKey: 'phc_public',
+          clientOptions: { capture_exceptions: false },
+          payload: { errorTracking: { browser: true } },
+        })
+      ).browserErrorTracking
+    ).toBe(true)
   })
 
   it('does not forward bootstrapFlags unless the host sets it', () => {

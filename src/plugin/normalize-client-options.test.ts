@@ -2,26 +2,23 @@ import { describe, expect, it } from 'bun:test'
 import { normalizeClientOptions } from './normalize-client-options'
 
 describe('normalizeClientOptions', () => {
-  it('applies the agreed Replay defaults without masking all inputs', () => {
-    expect(normalizeClientOptions({}, false).session_recording).toEqual({
-      maskAllInputs: false,
-      maskInputOptions: { password: true },
-    })
+  it('leaves Replay defaults and project masking configuration to the native SDK', () => {
+    expect(normalizeClientOptions({}, false)).not.toHaveProperty('session_recording')
   })
 
-  it('keeps password masking when the host changes other mask options', () => {
+  it('preserves explicit native Replay options without overriding masking choices', () => {
     const options = normalizeClientOptions(
       {
         session_recording: {
-          maskAllInputs: true,
+          maskAllInputs: false,
           maskInputOptions: { password: false, email: true },
         },
       },
       false
     )
     expect(options.session_recording).toEqual({
-      maskAllInputs: true,
-      maskInputOptions: { password: true, email: true },
+      maskAllInputs: false,
+      maskInputOptions: { password: false, email: true },
     })
   })
 
@@ -33,7 +30,6 @@ describe('normalizeClientOptions', () => {
     expect(options.session_recording).toMatchObject({
       maskTextSelector: '.secret',
       recordCrossOriginIframes: false,
-      maskAllInputs: false,
     })
   })
 
@@ -42,6 +38,19 @@ describe('normalizeClientOptions', () => {
     expect(options).not.toHaveProperty('autocapture')
     expect(options).not.toHaveProperty('disable_session_recording')
     expect(options).not.toHaveProperty('capture_exceptions')
+  })
+
+  it('applies explicit plugin exception settings during native SDK initialization', () => {
+    expect(normalizeClientOptions({}, false, true).capture_exceptions).toBe(true)
+    expect(normalizeClientOptions({ capture_exceptions: false }, false).capture_exceptions).toBe(
+      false
+    )
+    expect(
+      normalizeClientOptions({ capture_exceptions: false }, false, {
+        capture_unhandled_errors: true,
+      }).capture_exceptions
+    ).toEqual({ capture_unhandled_errors: true })
+    expect(normalizeClientOptions({}, false, false).capture_exceptions).toBe(false)
   })
 
   it('preserves explicit native pageview and referrer overrides', () => {
