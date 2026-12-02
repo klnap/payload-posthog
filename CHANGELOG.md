@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+### Patch Changes
+
+- 7f0e6a4: Preserve native Session Replay masking defaults and supported consumer configuration when normalizing PostHog client options.
+
 ## 0.4.0
 
 ### Minor Changes
