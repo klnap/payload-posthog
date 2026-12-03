@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.2
+
+### Patch Changes
+
+- 3f6fd19: Rewrite the README as concise consumer documentation and correct the typed source-map and instrumentation examples.
+
 ## 0.4.1
 
 ### Patch Changes
