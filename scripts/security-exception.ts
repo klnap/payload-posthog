@@ -43,11 +43,10 @@ type Exception = {
     fixedVersion: string
     dependencyPath: string
   }>
+  sourceChangeset?: { path: string; sha256: string }
 }
 
 const root = resolve(import.meta.dir, '..')
-const exceptionPath = resolve(root, 'security/exceptions/0.4.1.json')
-const exception = JSON.parse(readFileSync(exceptionPath, 'utf8')) as Exception
 const sha256 = (value: string | Buffer): string => createHash('sha256').update(value).digest('hex')
 const assert = (condition: unknown, message: string): asserts condition => {
   if (!condition) throw new Error(message)
@@ -99,8 +98,15 @@ const installedVersion = (name: string, version: string): string => {
 }
 
 try {
+  const release = process.env.SECURITY_EXCEPTION_RELEASE
   assert(
-    process.env.SECURITY_EXCEPTION_RELEASE === exception.releaseVersion,
+    release && /^\d+\.\d+\.\d+$/u.test(release),
+    'A valid release-scoped exception version is required'
+  )
+  const exceptionPath = resolve(root, `security/exceptions/${release}.json`)
+  const exception = JSON.parse(readFileSync(exceptionPath, 'utf8')) as Exception
+  assert(
+    release === exception.releaseVersion,
     'The security exception is not enabled for this exact release'
   )
   assert(Bun.version === exception.auditBaseline.bunVersion, 'Bun audit version changed')
@@ -143,22 +149,34 @@ try {
     'The exception must contain exactly the two approved Happy DOM high advisories'
   )
 
-  const changesetPath = resolve(root, '.changeset/native-replay-mask.md')
+  const sourceChangeset = exception.sourceChangeset ?? {
+    path: '.changeset/native-replay-mask.md',
+    sha256: '64d4af56d68fb639a6ee5fbc7cfdad6395e47567debe292d473816473fc2aadc',
+  }
+  const changesetPath = resolve(root, sourceChangeset.path)
+  assert(
+    changesetPath.startsWith(`${resolve(root, '.changeset')}/`),
+    'The release Changeset path must remain inside .changeset'
+  )
   const changelog = readText('CHANGELOG.md')
   if (manifest.version === exception.sourceVersion) {
     assert(existsSync(changesetPath), 'Approved patch Changeset is missing')
     const changeset = readFileSync(changesetPath)
-    assert(
-      sha256(changeset) === '64d4af56d68fb639a6ee5fbc7cfdad6395e47567debe292d473816473fc2aadc',
-      'Changeset changed'
-    )
+    assert(sha256(changeset) === sourceChangeset.sha256, 'Changeset changed')
     assert(
       changeset.toString('utf8').includes('"@klnap/payload-posthog": patch'),
       'Changeset targets another package'
     )
   } else {
+    assert(
+      manifest.version === exception.releaseVersion,
+      'Package version is outside the approved release'
+    )
     assert(!existsSync(changesetPath), 'The release Changeset must be consumed before publication')
-    assert(changelog.includes('## 0.4.1'), 'The versioned release has no 0.4.1 changelog entry')
+    assert(
+      changelog.includes(`## ${exception.releaseVersion}`),
+      `The versioned release has no ${exception.releaseVersion} changelog entry`
+    )
   }
 
   const lock = read('bun.lock')

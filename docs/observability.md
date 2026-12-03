@@ -11,6 +11,8 @@ Browser, Payload REST, and Next.js errors are separate capture paths.
 Without `payload.errorTracking.browser`, browser exception capture follows native `posthog-js` options and PostHog project settings. An explicit plugin value overrides the native `clientOptions.capture_exceptions` value. Expected Payload REST 4xx responses are excluded. The optional `shouldCapture` callback runs only after that exclusion and receives a possibly absent status:
 
 ```ts
+import { postHog } from '@klnap/payload-posthog'
+
 postHog({
   apiKey: process.env.NEXT_PUBLIC_POSTHOG_KEY,
   payload: {
@@ -35,7 +37,6 @@ Next.js instrumentation is separate from the Payload plugin. Compose these helpe
 
 ```ts
 // instrumentation.ts
-import type { Instrumentation } from 'next'
 import {
   capturePostHogError,
   registerPostHog,
@@ -45,7 +46,7 @@ export async function register() {
   await registerPostHog()
 }
 
-export async function onRequestError(...args: Parameters<Instrumentation['onRequestError']>) {
+export async function onRequestError(...args: Parameters<typeof capturePostHogError>) {
   await capturePostHogError(...args)
 }
 ```
@@ -61,19 +62,31 @@ import { withPostHogConfig } from '@klnap/payload-posthog/next-config'
 
 const config: NextConfig = { /* existing Next.js configuration */ }
 
-export default withPostHogConfig(config, {
-  personalApiKey: process.env.POSTHOG_PERSONAL_API_KEY,
-  projectId: process.env.POSTHOG_PROJECT_ID,
-  host: process.env.POSTHOG_HOST, // management API, e.g. https://eu.posthog.com
-  sourcemaps: {
-    enabled: process.env.POSTHOG_UPLOAD_SOURCEMAPS === 'true',
-    releaseName: 'payload-admin',
-    deleteAfterUpload: true,
-  },
-})
+const uploadSourceMaps = process.env.POSTHOG_UPLOAD_SOURCEMAPS === 'true'
+
+function requiredBuildEnv(name: string): string {
+  const value = process.env[name]
+  if (!value) throw new Error(`${name} is required to upload PostHog source maps`)
+  return value
+}
+
+const nextConfig = uploadSourceMaps
+  ? withPostHogConfig(config, {
+      personalApiKey: requiredBuildEnv('POSTHOG_API_KEY'),
+      projectId: requiredBuildEnv('POSTHOG_PROJECT_ID'),
+      host: process.env.POSTHOG_HOST, // EU management API: https://eu.posthog.com
+      sourcemaps: {
+        enabled: true,
+        releaseName: 'payload-admin',
+        deleteAfterUpload: true,
+      },
+    })
+  : config
+
+export default nextConfig
 ```
 
-For EU Cloud, browser/server ingestion commonly uses `https://eu.i.posthog.com`; the management API host is `https://eu.posthog.com`. The repository's production fixture names the personal key `POSTHOG_API_KEY`; environment variable names are application-defined, but the value must be a personal API key with Error Tracking write permission. Set the upload toggle only in production builds where upload is intended. A successful upload alone does not prove that hosted exceptions resolve to original frames; verify a known frame in Error Tracking. See PostHog's [Next.js source-map guide](https://posthog.com/docs/error-tracking/upload-source-maps/nextjs).
+For EU Cloud, browser/server ingestion commonly uses `https://eu.i.posthog.com`; the management API host is `https://eu.posthog.com`. This example matches the production fixture: `POSTHOG_API_KEY` is a private personal API key with Error Tracking write permission, while `POSTHOG_HOST` is the management host for the build helper. Keep both out of browser configuration. Set the upload toggle only in production builds where upload is intended. A successful upload alone does not prove that hosted exceptions resolve to original frames; verify a known frame in Error Tracking. See PostHog's [Next.js source-map guide](https://posthog.com/docs/error-tracking/upload-source-maps/nextjs).
 
 ### Duplicate and expected exceptions
 
@@ -112,6 +125,8 @@ Use the native `@posthog/next` hooks in Admin components. Browser evaluation is 
 Conversations is disabled unless configured and requires native PostHog project support plus a server-only identity verification secret. The plugin signs only the authenticated Payload user's canonical ID; it does not accept a browser-selected identity to sign. The secret never belongs in a `NEXT_PUBLIC_*` variable.
 
 ```ts
+import { postHog } from '@klnap/payload-posthog'
+
 const verificationSecret = process.env.POSTHOG_IDENTITY_SECRET
 if (!verificationSecret) throw new Error('POSTHOG_IDENTITY_SECRET is required')
 

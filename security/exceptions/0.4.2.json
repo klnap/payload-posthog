@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "package": "@klnap/payload-posthog",
+  "sourceVersion": "0.4.1",
+  "releaseVersion": "0.4.2",
+  "approvedAt": "2026-12-03T00:41:16.000Z",
+  "expiresAt": "2026-12-16T22:44:47.000Z",
+  "maxValidityDays": 14,
+  "authorizationRecord": "The maintainer explicitly authorized a separate release-scoped exception for 0.4.2 on 2026-12-03 only if the two approved Happy DOM findings, versions, dependency path, and exposure remain unchanged and no supported remediation is available. The previously approved 2026-12-16 expiration is preserved; this is not a safety claim or an advisory suppression.",
+  "auditBaseline": {
+    "command": "bun audit --json",
+    "bunVersion": "1.4.5",
+    "exitCode": 1,
+    "uniqueAdvisories": 3,
+    "high": 2,
+    "moderate": 1,
+    "rawReportPath": "security/audit-results/0.4.1-bun-audit.json",
+    "rawStderrPath": "security/audit-results/0.4.1-bun-audit.stderr",
+    "rawExitCodePath": "security/audit-results/0.4.1-bun-audit.exit-code",
+    "rawReportSha256": "488fe0378faad8da4a6f8b56f1ef4d1cea625fce41b308cfcc65d0cc1c1b1cd2",
+    "lockSha256": "bc3106de7548e560f61f358481144b46576bf307519463bea466569acf42ecd9",
+    "compareAllFindingsExactly": true
+  },
+  "publishedConsumer": {
+    "packageVersion": "0.4.1",
+    "tarballSha512": "1ebca5168e39a652968fe70f198dd350af5b7c2b3e463d8b4f4102dadcfda851170063794d30b1f19c36f341fe11412d95819f796f10072c03b66b4583870504",
+    "auditPath": "security/audit-results/0.4.2-published-consumer-npm-audit.json",
+    "auditExitCodePath": "security/audit-results/0.4.2-published-consumer-npm-audit.exit-code",
+    "auditSha256": "0fc3917c65397fe410a81e506e264c5a76e9a22b11dbd6e2fae964234cb23b98"
+  },
+  "exposure": {
+    "dependencyPath": "example/payload > @payloadcms/richtext-lexical@3.94.1 > @lexical/headless@0.50.0 > happy-dom@20.14.6",
+    "upstreamConstraint": "The current latest stable @payloadcms/richtext-lexical@3.94.2 still depends on @lexical/headless@0.50.0. The current latest @lexical/headless@0.54.0 depends on happy-dom ^21.0.4, but the latest stable Payload graph cannot consume it without an unsupported override or unrelated Payload/Lexical upgrade.",
+    "distribution": "The exact published package dependency graph contains no Payload Lexical, @lexical/headless, or happy-dom dependency. The clean realistic consumer npm audit of the published 0.4.1 artifact reports zero vulnerabilities. The example workspace is excluded by the npm file allowlist.",
+    "exploitPrerequisites": "The playground does not import the Happy DOM entrypoint or parse attacker-controlled HTML through @lexical/headless/dom. SSRF requires using that DOM parsing path with attacker-controlled markup and resource loading; host code execution requires enabling JavaScript evaluation and processing attacker-controlled content. Current playground inputs are controlled local development data and the vulnerable API path is not used.",
+    "residualRisk": "This remains a high-severity transitive development/playground dependency risk until supported Payload/Lexical versions consume happy-dom 21.0.4 or newer. Do not introduce use of the headless Happy DOM parsing path on untrusted markup or enable JavaScript evaluation. Reassess immediately when the compatible upstream dependency graph changes."
+  },
+  "advisories": [
+    {
+      "id": "GHSA-834v-8h66-3h79",
+      "package": "happy-dom",
+      "severity": "high",
+      "installedVersion": "20.14.6",
+      "vulnerableRange": ">=17.0.0 <=21.0.3",
+      "fixedVersion": "21.0.4",
+      "dependencyPath": "example/payload > @payloadcms/richtext-lexical@3.94.1 > @lexical/headless@0.50.0 > happy-dom@20.14.6"
+    },
+    {
+      "id": "GHSA-c8p4-j97h-3vg8",
+      "package": "happy-dom",
+      "severity": "high",
+      "installedVersion": "20.14.6",
+      "vulnerableRange": "<=20.14.6",
+      "fixedVersion": "21.0.0",
+      "dependencyPath": "example/payload > @payloadcms/richtext-lexical@3.94.1 > @lexical/headless@0.50.0 > happy-dom@20.14.6"
+    }
+  ],
+  "sourceChangeset": {
+    "path": ".changeset/clear-readme.md",
+    "sha256": "2755e7bffc052e7900cbbf6ffd33594b0e0fa91494a2a4c23d22491471b365a7"
+  }
+}

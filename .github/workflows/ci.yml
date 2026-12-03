@@ -61,7 +61,7 @@ jobs:
           github.event.pull_request.head.ref == 'ci/immutable-release-preflight' ||
           startsWith(github.event.pull_request.head.ref, 'changeset-release/')))
         env:
-          SECURITY_EXCEPTION_RELEASE: 0.4.1
+          SECURITY_EXCEPTION_RELEASE: 0.4.2
           SECURITY_AUDIT_OUTPUT: ${{ runner.temp }}/payload-posthog-security-audit.json
         run: bun run audit:security
       - name: Run the unexcepted high-severity audit outside the 0.4.1 release path
