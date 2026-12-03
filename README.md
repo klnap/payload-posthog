@@ -1,92 +1,129 @@
 # @klnap/payload-posthog
 
-Native PostHog observability for Payload CMS Admin. The plugin connects Payload identity and server errors to PostHog while using PostHog's own browser, Node, and Next.js SDKs.
+## Introduction
 
-## Install
+Native PostHog analytics, feature flags, Session Replay, Error Tracking, Logs, and in-app customer support for Payload Admin, with automatic identification of authenticated users. The plugin connects Payload to PostHog's browser, Node, and Next.js SDKs.
 
-```sh
+## Installation
+
+```bash
 bun add @klnap/payload-posthog
-# or: npm install @klnap/payload-posthog
+# or
+npm install @klnap/payload-posthog
 ```
 
-Requires Node.js `^24.22.3 || >=26.13.1`. Peer dependencies: Payload and `@payloadcms/ui` 3.94+, Next.js 16.4+, React 19.3+, `@posthog/next` 0.11, `posthog-js` 1.444+, and `posthog-node` 6. `@posthog/nextjs-config` 1.12+ is optional unless you upload source maps. See [`package.json`](./package.json) for exact ranges.
+## Usage
 
-## Configure
-
-Add the plugin to the existing Payload config. The project key is public; the EU example sets the regional ingestion host for both browser and Payload server events.
+Add this call as an entry in your existing Payload `plugins` array. Find the public key in **Project settings → Project variables → Project API key**. EU example:
 
 ```ts
-import { buildConfig } from 'payload'
 import { postHog } from '@klnap/payload-posthog'
 
-export default buildConfig({
-  // collections, secret, database, and other existing config
-  plugins: [
-    postHog({
-      apiKey: process.env.NEXT_PUBLIC_POSTHOG_KEY,
-      clientOptions: { api_host: 'https://eu.i.posthog.com' },
-      serverOptions: { host: 'https://eu.i.posthog.com' },
-    }),
-  ],
+postHog({
+  apiKey: process.env.NEXT_PUBLIC_POSTHOG_KEY,
+  clientOptions: { api_host: 'https://eu.i.posthog.com' },
+  serverOptions: { host: 'https://eu.i.posthog.com' },
 })
 ```
 
-The provider is added to Payload Admin automatically. No custom Admin layout or second PostHog provider is needed. Without `apiKey`, the plugin is inactive. To enable keyless identity diagnostics, set `debug: true`; omitting the key alone does not enable diagnostics, and keyless debug sends no telemetry.
+Payload mounts the provider automatically.
 
-## Defaults and ownership
+## Features and defaults
 
-- **Admin pageviews:** Captures route-template pageviews through `@posthog/next`. Set `clientOptions.capture_pageview` to `true` to transfer ownership to the native SDK, or `false` to disable automatic pageviews. Use one owner.
-- **Autocapture, Replay, browser exceptions, and consent:** Initializes the native browser SDK without replacing its collection mechanisms. SDK options, consent, sampling, and PostHog project settings determine capture. The plugin does not override `session_recording` defaults.
-- **Feature flags:** Native browser evaluation is available through `@posthog/next`; server bootstrap is optional via `bootstrapFlags`.
-- **Payload identity and REST exceptions:** Enabled by default for authenticated Payload users and unexpected REST errors. `payload.identify.enabled` and `payload.errorTracking.enabled` can disable these paths.
-- **Payload Logs:** Forwards supported Payload Pino loggers to PostHog Logs. `payload.logs: false` disables forwarding.
-- **Next.js request errors and source maps:** Separate native integrations; see [Observability](./docs/observability.md).
-- **Conversations:** Disabled unless configured; requires PostHog setup and a server-only identity verification secret.
+| Capability                       | Integration and setup                                                 |
+| -------------------------------- | --------------------------------------------------------------------- |
+| Admin pageviews                  | Automatic; native `capture_pageview` can take ownership.              |
+| User identification              | Automatic for authenticated users.                                    |
+| Product Analytics/autocapture    | Native; consent and settings apply.                                   |
+| Session Replay                   | Native; consent and sampling apply.                                   |
+| Browser errors                   | Native settings; optional override.                                   |
+| Payload REST errors              | Unexpected errors only; excludes 4xx.                                 |
+| Payload Logs                     | Supported Pino loggers by default.                                    |
+| Feature Flags                    | Native hooks.                                                         |
+| Server flag bootstrap            | Optional; server evaluation opts Admin routes into dynamic rendering. |
+| Next.js request errors           | Requires instrumentation.                                             |
+| Source maps                      | Optional build helper.                                                |
+| Customer support (Conversations) | Off until configured; requires a server-only secret.                  |
 
-Native SDK settings and project settings remain authoritative unless a documented plugin option explicitly overrides them. Generic PostHog features are accessed through the native SDK; this package adds no alternate analytics or flag API.
+## Customer support (Conversations)
 
-## Configuration reference
+Authenticated Payload users can contact your support team from Admin, create tickets, and exchange messages in PostHog's native widget. Your team manages tickets and replies in PostHog Support. Identity verification ties conversations to the authenticated Payload user; PostHog can show related session recordings, events, and exceptions when available. A ticket does not guarantee that a recording exists.
 
-- **`apiKey`** — Required to activate telemetry. This is the public project ingestion key. Without a key, the plugin is inactive unless keyless `debug` is enabled.
-- **`enabled`** — Defaults to `true`; `false` registers no integrations.
-- **`debug`** — Defaults to `false`; prints server-side identity/configuration diagnostics, which may contain personal data. With no key, it sends no telemetry.
-- **`clientOptions`** — Native serializable `posthog-js` options. Package defaults set pageview ownership, URL handling, and sensitive parameter masking; supported explicit native options take precedence.
-- **`serverOptions`** — Native serializable `posthog-node` options.
-- **`bootstrapFlags`** — Omitted by default, leaving evaluation in the browser. A boolean or native bootstrap config opts into server bootstrap.
-- **`payload.identify`** — Enabled by default for authenticated Payload users; maps `email` by default. `enabled: false` disables identity; `properties` maps safe fields already on the user.
-- **`payload.errorTracking`** — Enabled by default for unexpected Payload REST errors. `browser` explicitly overrides browser exception capture; server-only `shouldCapture` runs after expected 4xx suppression.
-- **`payload.logs`** — Enabled by default for supported Payload Pino loggers. Set `false` to disable; server-only `waitUntil` can bind buffered delivery to the host request lifecycle.
-- **`payload.conversations`** — Omitted by default, so Conversations is disabled. When configured, requires a server-only verification `secret`; the launcher defaults to `visible`.
+Enable Support and its in-app widget in **PostHog → Support → Settings**. Generate the **Identity verification secret** there and keep it in a server-only environment variable. The public project key and EU ingestion hosts are the same as the [basic setup](#usage):
 
-Functions in `clientOptions` and `serverOptions` are rejected because those options cross the Payload provider boundary. This includes native `before_send`/`beforeSend` callbacks; the plugin does not provide a separate callback registry. The server-only `payload.errorTracking.shouldCapture` and `payload.logs.waitUntil` callbacks are supported. Native SDK configuration and PostHog project settings control features the plugin does not override, including consent, Replay eligibility, and sampling. See [Observability](./docs/observability.md) for the data boundaries and integration details.
+```ts
+import { postHog } from '@klnap/payload-posthog'
 
-## Identity
+const identitySecret = process.env.POSTHOG_IDENTITY_SECRET
+if (!identitySecret) throw new Error('POSTHOG_IDENTITY_SECRET is required')
 
-The plugin identifies authenticated users with a stable namespaced ID such as `users:123`; the collection comes from `config.admin.user` or the first authenticated Payload collection. The server derives identity from verified `req.user`. Browser tracing headers are untrusted correlation metadata and never establish server identity.
+postHog({
+  apiKey: process.env.NEXT_PUBLIC_POSTHOG_KEY,
+  clientOptions: { api_host: 'https://eu.i.posthog.com' },
+  serverOptions: { host: 'https://eu.i.posthog.com' },
+  payload: { conversations: { secret: identitySecret } },
+})
+```
 
-Email maps to the PostHog `email` person property. Additional person properties map safe dotted paths or projections over arrays already populated on the authenticated Payload user. Credential-like paths are rejected; the plugin does not fetch relationships. See [Identity and correlation](./docs/observability.md#identity-and-session-correlation).
+The launcher is visible by default. Set `launcher: 'hidden'` when your UI owns the support button. The client-side `usePostHogConversations()` hook exposes `status` (`disabled`, `loading`, `ready`, or `unavailable`), `canOpen`, `isAvailable`, and the `open`, `close`, `show`, and `hide` methods. `canOpen` reflects verified Payload identity and configuration/consent policy; `isAvailable` reports native SDK availability. The plugin signs only the verified Payload identity and clears verification on logout and account changes. See [Conversations setup and widget behavior](./docs/observability.md#conversations) and PostHog's [Support use cases](https://posthog.com/docs/support/use-cases) and [Support troubleshooting](https://posthog.com/docs/support/troubleshooting).
 
-## Next.js errors and source maps
+## Configuration
 
-Add `registerPostHog` and `capturePostHogError` to your existing `instrumentation.ts`, composing any existing handler. Source maps use the official `@posthog/nextjs-config` build helper. Upload credentials and the Conversations secret are server/build-only; only the project ingestion key belongs in browser-visible config. Setup and regional host details are in [Observability](./docs/observability.md#nextjs-errors-and-source-maps).
+### Configuration reference
+
+| Option                  | Default                 | Purpose                                                                                      |
+| ----------------------- | ----------------------- | -------------------------------------------------------------------------------------------- |
+| `apiKey`                | None                    | Public key for telemetry; without it the plugin is inactive unless keyless debug is enabled. |
+| `enabled`               | `true`                  | `false` disables.                                                                            |
+| `debug`                 | `false`                 | Server diagnostics; keyless mode requires `true` and sends no telemetry.                     |
+| `clientOptions`         | Plugin defaults         | Serializable native `posthog-js` options; no callbacks.                                      |
+| `serverOptions`         | Native defaults         | Serializable server-only `posthog-node` options.                                             |
+| `bootstrapFlags`        | Omitted                 | Server-evaluate flags; opts Admin routes into dynamic rendering.                             |
+| `payload.identify`      | On; maps `email`        | Map existing user fields or disable identification.                                          |
+| `payload.errorTracking` | REST on; browser native | Filter REST errors with `shouldCapture`.                                                     |
+| `payload.logs`          | Supported Pino on       | Set `false` to disable; `waitUntil` is server-only.                                          |
+| `payload.conversations` | Omitted/off             | Configure server-only `secret`; launcher is visible.                                         |
+
+Example field mapping and server error filter. This intentionally skips errors without an HTTP status:
+
+```ts
+import { postHog } from '@klnap/payload-posthog'
+
+const plugin = postHog({
+  apiKey: process.env.NEXT_PUBLIC_POSTHOG_KEY,
+  payload: {
+    identify: { properties: { name: 'profile.fullName' } },
+    errorTracking: {
+      shouldCapture: ({ status }) => status !== undefined && status >= 500,
+    },
+  },
+})
+```
+
+SDK options cross Payload's provider boundary, so `clientOptions` and `serverOptions` must be serializable; callbacks there are unsupported. `shouldCapture` and `waitUntil` run on the server. See PostHog's [JavaScript](https://posthog.com/docs/libraries/js), [Node.js](https://posthog.com/docs/libraries/node), and [Next.js](https://posthog.com/docs/libraries/next-js) docs for native options.
+
+Use `/instrumentation` for Next.js errors and `/next-config` with optional `@posthog/nextjs-config` for source maps. Keep uploader credentials in trusted builds. EU ingestion is `https://eu.i.posthog.com`; management/upload is `https://eu.posthog.com`. See [Observability setup](./docs/observability.md#nextjs-errors-and-source-maps).
 
 ## Privacy and security
 
-The plugin redacts supported PostHog URL properties, removes URL fragments, disables referrer/campaign persistence by default, and enables native sensitive-parameter masking. It does not sanitize arbitrary custom event properties, application content, every exception string, or all values saved by the SDK locally. Replay DOM masking follows the installed `posthog-js` defaults and consumer/project configuration; use native selectors and blocking controls for sensitive content. Applications remain responsible for consent and domain-specific data classification. Details and limits: [Replay, URLs, and credentials](./docs/observability.md#session-replay-urls-and-credentials) and [SECURITY.md](./SECURITY.md).
+The project key is public. Personal API, source-map, Conversations, and Payload authentication credentials remain server/build-only. `serverOptions` stay server-side; the project key and `clientOptions` are browser-visible. Debug output may contain user data.
 
-## Optional Conversations
+Supported outbound URLs redact query values, fragments, user-info credentials, and Payload reset/verification path tokens. Sensitive parameters and password inputs are masked by default, but other DOM text may remain visible. Consent and SDK/project settings apply; local SDK persistence may precede outbound redaction. Your app owns consent and custom telemetry. See [Replay and URL privacy](./docs/observability.md#session-replay-urls-and-credentials) and [Security](./SECURITY.md).
 
-Conversations requires native project support and a server-only identity verification secret. The plugin signs only the authenticated Payload user's identity; use native PostHog APIs for conversations, messages, and themes. See the [Conversations guidance](./docs/observability.md#conversations) for launcher ownership and account-switch behavior.
+Server identity comes from verified Payload authentication. Browser identity/tracing headers provide correlation only; Conversations signs the authenticated identity. Use `payloadDistinctId(collection, id)` for matching server events.
 
-## Compatibility and performance
+## Compatibility
 
-The supported version ranges are declared in [`package.json`](./package.json). In a five-sample production browser comparison with equivalent analytics and Replay POST delivery, the plugin added 7,635 bytes (0.98%) of same-origin Admin script transfer over direct SDK integration. Timing ranges overlap for most measures; the sample is too small to establish a stable runtime difference. Existing server measurements found no consistent material wrapper overhead. See [Performance](./docs/performance.md) for the method and limits.
+Requires Node.js `^24.22.3 || >=26.13.1`, Payload and `@payloadcms/ui` `>=3.94.1 <4`, Next.js `>=16.4.5 <17`, React/React DOM `^19.3.1`, `@posthog/next` `>=0.11 <1`, `posthog-js` `>=1.444 <2`, and `posthog-node` `>=6 <7`. `@posthog/nextjs-config` (`>=1.12.2 <2`) is optional for source maps. See [`package.json`](./package.json).
 
-## More
+## Documentation
 
-- [Observability setup, privacy, and troubleshooting](./docs/observability.md)
+- [Observability setup and troubleshooting](./docs/observability.md)
 - [Performance measurements](./docs/performance.md)
 - [Migration from 0.1.1](./MIGRATING.md)
-- [Playground source](https://github.com/klnap/payload-posthog/tree/main/example)
-- [Contributing](https://github.com/klnap/payload-posthog/blob/main/CONTRIBUTING.md)
-- [Changelog](./CHANGELOG.md)
+- [Security policy](./SECURITY.md) · [Changelog](./CHANGELOG.md)
+- [Example application](https://github.com/klnap/payload-posthog/tree/main/example)
+
+## License
+
+MIT. See [LICENSE](./LICENSE).
