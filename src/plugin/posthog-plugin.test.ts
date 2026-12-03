@@ -67,7 +67,7 @@ describe('postHog', () => {
     ).toBe(false)
   })
 
-  it('leaves native client and project exception capture settings in control by default', () => {
+  it('does not add package-specific exception overrides unless configured', () => {
     expect(providerProps(apply({ apiKey: 'phc_public' })).browserErrorTracking).toBeUndefined()
     expect(
       providerProps(apply({ apiKey: 'phc_public', clientOptions: { capture_exceptions: false } }))

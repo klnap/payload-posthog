@@ -1,39 +1,101 @@
-# `@klnap/payload-posthog` maintainer rules
+# @klnap/payload-posthog
 
-Public usage: [README.md](./README.md). Public exports live in `src/exports/` and are locked by `scripts/exports-snapshot.json`.
+Native-first PostHog integration for Payload Admin.
 
-- Keep project identity, secrets, and business events in the host application. The plugin owns only its authenticated Conversations identity endpoint; other authentication endpoints remain host-owned.
-- Keep browser code free of server SDKs and server credentials.
-- Register no Admin provider when all features are disabled.
-- Keep Conversations loading conditional on `payload.conversations`.
-- Do not add route-based telemetry gating; telemetry runs across the Admin provider.
-- Update the focused unit tests and run `check:exports` after changing public exports.
+Public usage and configuration are documented in [README.md](./README.md).
 
-## Package development and release policy
+## Architecture
 
-The maintainer authorizes the agent to complete the package development and release lifecycle without repeated approval. This includes creating and managing task branches, implementing and verifying changes, creating Conventional Commits, pushing to GitHub, creating and updating pull requests, approving eligible GitHub Actions runs, merging verified pull requests, managing Changesets, reviewing and merging generated Release PRs, completing npm Trusted Publishing through GitHub Actions, verifying publication, synchronizing local branches, and cleaning up completed branches.
+- Prefer official PostHog SDK functionality over package-specific abstractions.
+- Keep Payload-specific integration logic separate from native SDK behavior.
+- Keep project identity, secrets, and application-specific business events in the host application.
+- Keep browser code free of server SDKs, server credentials, and server-only callbacks.
+- Preserve the Payload Admin provider as the browser integration boundary.
+- Do not introduce route-based telemetry gating.
+- Register no Admin provider when all browser features are disabled.
+- Load Conversations conditionally.
+- Do not introduce additional authentication endpoints. The package owns only its authenticated Conversations identity endpoint.
+- Preserve existing public entrypoints unless an API change is intentional.
 
-Use GitHub Flow with a protected `main` branch, short-lived task branches, Conventional Commits, and squash merges. Start new tasks from current `origin/main`; reuse existing branches and pull requests when continuing work. Preserve unrelated user changes. Keep repository protections enabled and preserve the build-once, verify, publish architecture.
+## Integration contracts
 
-For completed implementation work that warrants a package release:
+- Keep ordinary observability integrations enabled by default.
+- Enable native browser capture of unhandled errors, unhandled rejections, and console errors by default while preserving explicit consumer overrides.
+- Preserve explicit consumer configuration and documented option precedence.
+- Keep plugin-owned pageviews separate from native SDK pageviews.
+- Use canonical collection-namespaced Payload identities.
+- Derive trusted server identity from authenticated Payload requests.
+- Reset the previous browser identity on logout and account changes.
+- Keep browser exceptions, Payload REST errors, Next.js request errors, and Logs as distinct integration boundaries.
+- Preserve Payload's existing error responses and logger behavior when telemetry fails.
+- Keep delivery and buffering native to the PostHog SDKs.
+- Do not introduce a separate telemetry pipeline.
 
-1. Inspect the repository and existing work.
-2. Implement the requested changes; complete focused tests, independent review, package validation, and documentation.
-3. Add an appropriate Changeset based on SemVer and consumer impact.
-4. Commit and push the task branch; create or update its pull request.
-5. Wait for required checks and resolve material findings.
-6. Merge the verified task pull request using the configured repository strategy.
-7. Monitor `main` CI and the Changesets workflow; locate the generated Release PR.
-8. Review the full Release PR, version bump, changelog, and scope. Approve eligible pending workflow runs.
-9. Wait for required checks, then merge the Release PR.
-10. Monitor artifact verification and npm Trusted Publishing.
-11. Independently verify the expected npm version, dist-tag, provenance where supported, Git tag, and GitHub Release.
-12. Synchronize local `main` and safely clean up completed branches.
+## Privacy and security
 
-Do not report a release as successful before verifying it against the npm registry. Do not stop midway because a routine PR or workflow approval is required.
+- Never expose private keys, identity verification secrets, or server credentials to browser code.
+- Never trust browser-provided identity or correlation metadata for authentication or authorization.
+- Preserve credential-like identity-path rejection and prototype-related key protection.
+- Preserve URL, event, and log redaction contracts.
+- Use native PostHog password-only input masking by default.
+- Do not introduce custom Replay input classification or masking heuristics.
+- Preserve supported native consumer privacy configuration.
+- Do not describe redaction or input masking as universal secret detection.
+- Treat telemetry as best effort.
 
-Changesets are the only versioning and release-management mechanism. Never bump package versions manually, create release tags manually, publish locally, or add long-lived npm publishing tokens. Do not create releases for infrastructure-only changes. Inspect pending Changesets before release and keep the release within authorized scope. Use `~/code/packages/npm-package-template` as the source of truth for shared engineering and release infrastructure.
+## Implementation
 
-Research, investigations, design discussions, and unfinished implementations do not trigger releases. Follow explicit task limits such as local-only work, push-only, no merge, no release, or no publication for that task.
+- Use strict TypeScript and existing repository conventions.
+- Prefer small, focused modules with explicit browser and server boundaries.
+- Avoid redundant wrappers around native SDK functionality.
+- Avoid speculative abstractions and unsupported configuration.
+- Preserve serializable configuration across the Payload provider boundary.
+- Keep server-only callbacks on the server.
+- Preserve existing consumer behavior unless the task explicitly changes it.
 
-Stop only for genuine blockers: missing permissions or interactive authentication, unresolved security vulnerabilities or failing required checks, conflicting user changes, unexpected release content, architectural decisions requiring maintainer input, or platform restrictions that would require bypassing security. Do not manufacture blockers, repeat successful checks unnecessarily, or refactor endlessly.
+## Verification
+
+Public exports live in `src/exports/` and are locked by `scripts/exports-snapshot.json`.
+
+When changing public behavior, types, configuration, or integration boundaries:
+
+- Add or update focused tests for the affected contracts.
+- Verify relevant minimum supported dependency behavior.
+- Verify browser and server import boundaries.
+- Verify explicit configuration precedence and failure behavior.
+- Check emitted declarations and public exports.
+- Use production compatibility fixtures when unit tests cannot establish the behavior.
+
+Relevant verification commands:
+
+```sh
+bun run lint
+bun run lint:oxlint
+bun run typecheck
+bun run knip
+bun test src
+bun run check:exports
+bun run build
+bun run check:package
+bun run check:release
+```
+
+Run the checks relevant to the change.
+
+Use the production fixtures under `tests/compatibility/` for integration-specific verification.
+
+Update the export snapshot only for intentional public API changes.
+
+Do not change implementation, tests, or dependency ranges merely to make inaccurate documentation appear correct.
+
+## Documentation
+
+Keep README.md consistent with the implemented public API.
+
+Document observable behavior, defaults, configuration precedence, and material limitations.
+
+Use native SDK documentation for functionality owned by PostHog.
+
+Keep historical performance evidence in PERFORMANCE.md.
+
+Do not introduce additional consumer guides or duplicate documentation.

@@ -35,10 +35,8 @@
   },
   "files": [
     "dist",
-    "docs/observability.md",
-    "docs/performance.md",
+    "PERFORMANCE.md",
     "README.md",
-    "MIGRATING.md",
     "CHANGELOG.md",
     "SECURITY.md",
     "LICENSE"
@@ -55,7 +53,7 @@
     "changeset": "changeset",
     "changeset:version": "changeset version",
     "changeset:version-check": "bun run changeset:version && bun run lint && bun run lint:oxlint && bun run typecheck && bun run build && bun run knip && bun test src && bun test tests/compatibility/bootstrap-runtime.test.ts && bun run check:exports && bun run check:package && bun run check:release",
-    "audit:security": "bun scripts/security-exception.ts",
+    "audit:security": "bun scripts/scoped-security-audit.mjs",
     "lint": "biome check .",
     "format": "biome format --write .",
     "lint:oxlint": "oxlint --config .oxlintrc.json --deny-warnings --no-error-on-unmatched-pattern",

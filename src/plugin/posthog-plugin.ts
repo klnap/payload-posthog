@@ -104,7 +104,7 @@ export function postHog(options: PayloadPostHogOptions): Plugin {
       if (conversations) logConversationsConfig(conversations.launcher ?? 'visible')
     }
 
-    // Native Payload credential paths are built from these routes (see docs/specification.md).
+    // Native Payload credential paths are built from these configured routes.
     const nativeRoutes = {
       adminRoute: config.routes?.admin ?? '/admin',
       resetRoute: config.admin?.routes?.reset ?? '/reset',
