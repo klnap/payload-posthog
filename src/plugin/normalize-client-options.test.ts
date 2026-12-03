@@ -2,11 +2,14 @@ import { describe, expect, it } from 'bun:test'
 import { normalizeClientOptions } from './normalize-client-options'
 
 describe('normalizeClientOptions', () => {
-  it('leaves Replay defaults and project masking configuration to the native SDK', () => {
-    expect(normalizeClientOptions({}, false)).not.toHaveProperty('session_recording')
+  it('uses native password-only masking by default', () => {
+    expect(normalizeClientOptions({}, false).session_recording).toEqual({
+      maskAllInputs: false,
+      maskInputOptions: { password: true },
+    })
   })
 
-  it('preserves explicit native Replay options without overriding masking choices', () => {
+  it('preserves explicit native Replay settings over password-only defaults', () => {
     const options = normalizeClientOptions(
       {
         session_recording: {
@@ -16,10 +19,22 @@ describe('normalizeClientOptions', () => {
       },
       false
     )
-    expect(options.session_recording).toEqual({
+    expect(options.session_recording).toMatchObject({
       maskAllInputs: false,
       maskInputOptions: { password: false, email: true },
     })
+  })
+
+  it('emits an explicit local input-masking choice and preserves consumer overrides', () => {
+    expect(normalizeClientOptions({}, false).session_recording?.maskAllInputs).toBe(false)
+    expect(
+      normalizeClientOptions({ session_recording: { maskAllInputs: true } }, false)
+        .session_recording?.maskAllInputs
+    ).toBe(true)
+    expect(
+      normalizeClientOptions({ session_recording: { maskAllInputs: false } }, false)
+        .session_recording?.maskAllInputs
+    ).toBe(false)
   })
 
   it('keeps host Replay controls such as masking selectors', () => {
@@ -33,24 +48,59 @@ describe('normalizeClientOptions', () => {
     })
   })
 
-  it('does not force autocapture, Replay, or exception capture on or off', () => {
+  it('uses native capture for all browser exception sources by default', () => {
     const options = normalizeClientOptions({}, false)
     expect(options).not.toHaveProperty('autocapture')
     expect(options).not.toHaveProperty('disable_session_recording')
-    expect(options).not.toHaveProperty('capture_exceptions')
+    expect(options.capture_exceptions).toEqual({
+      capture_unhandled_errors: true,
+      capture_unhandled_rejections: true,
+      capture_console_errors: true,
+    })
   })
 
-  it('applies explicit plugin exception settings during native SDK initialization', () => {
-    expect(normalizeClientOptions({}, false, true).capture_exceptions).toBe(true)
+  it('preserves native boolean exception semantics and plugin precedence', () => {
+    expect(normalizeClientOptions({ capture_exceptions: true }, false).capture_exceptions).toBe(
+      true
+    )
     expect(normalizeClientOptions({ capture_exceptions: false }, false).capture_exceptions).toBe(
       false
     )
     expect(
       normalizeClientOptions({ capture_exceptions: false }, false, {
-        capture_unhandled_errors: true,
+        capture_console_errors: false,
       }).capture_exceptions
-    ).toEqual({ capture_unhandled_errors: true })
+    ).toEqual({
+      capture_unhandled_errors: true,
+      capture_unhandled_rejections: true,
+      capture_console_errors: false,
+    })
     expect(normalizeClientOptions({}, false, false).capture_exceptions).toBe(false)
+    expect(normalizeClientOptions({}, false, true).capture_exceptions).toEqual({
+      capture_unhandled_errors: true,
+      capture_unhandled_rejections: true,
+      capture_console_errors: true,
+    })
+  })
+
+  it('allows native and package-specific partial overrides', () => {
+    expect(
+      normalizeClientOptions({ capture_exceptions: { capture_console_errors: false } }, false)
+        .capture_exceptions
+    ).toEqual({
+      capture_unhandled_errors: true,
+      capture_unhandled_rejections: true,
+      capture_console_errors: false,
+    })
+    expect(
+      normalizeClientOptions({ capture_exceptions: { capture_unhandled_errors: false } }, false, {
+        capture_console_errors: false,
+      }).capture_exceptions
+    ).toEqual({
+      capture_unhandled_errors: true,
+      capture_unhandled_rejections: true,
+      capture_console_errors: false,
+    })
   })
 
   it('preserves explicit native pageview and referrer overrides', () => {

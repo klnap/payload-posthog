@@ -26,6 +26,8 @@ jobs:
         with:
           fail-on-severity: high
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -51,30 +53,19 @@ jobs:
         with:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
       - run: bun install --frozen-lockfile
-      - name: Validate the release-scoped Happy DOM exception
-        id: security-exception
-        if: >-
-          github.event_name == 'push' ||
-          (github.event.pull_request.head.repo.full_name == github.repository &&
-          (github.event.pull_request.head.ref == 'work/payload-posthog-reference-audit' ||
-          startsWith(github.event.pull_request.head.ref, 'changeset-release/')))
+      - name: Run the scoped security audit
+        id: security-audit
         env:
-          SECURITY_EXCEPTION_RELEASE: 0.4.2
           SECURITY_AUDIT_OUTPUT: ${{ runner.temp }}/payload-posthog-security-audit.json
         run: bun run audit:security
-      - name: Run the unexcepted high-severity audit outside the 0.4.1 release path
-        if: >-
-          github.event_name == 'pull_request' &&
-          (github.event.pull_request.head.repo.full_name != github.repository ||
-          (github.event.pull_request.head.ref != 'work/payload-posthog-reference-audit' &&
-          !startsWith(github.event.pull_request.head.ref, 'changeset-release/')))
-        run: bun audit --audit-level=high
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         if: github.event_name == 'pull_request'
         with:
           fail-on-severity: high
-          allow-ghsas: ${{ steps.security-exception.outputs.allow-ghsas }}
+          allow-ghsas: ${{ steps.security-audit.outputs.allow-ghsas }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

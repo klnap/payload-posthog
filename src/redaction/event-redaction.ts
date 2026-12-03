@@ -89,8 +89,7 @@ function redactMutationAttributes(value: Json, routes: NativeAuthRoutes): Json {
 
 /**
  * Replay items in plain data: meta events (type 4) carry the page `href`, and network timing plugin
- * events (type 6) carry resource URLs. Full snapshots are compressed strings and are not rewritten;
- * docs/specification.md records that surface.
+ * events (type 6) carry resource URLs. Full snapshots are compressed strings and are not rewritten.
  */
 function redactReplayItem(item: Json, routes: NativeAuthRoutes): Json {
   if (!isPlainObject(item) || !isPlainObject(item.data)) return item

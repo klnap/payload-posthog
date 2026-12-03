@@ -24,6 +24,15 @@ export function normalizeClientOptions(
     // Referrers can carry a previous page's query values; campaign values persist across events.
     save_referrer: clientOptions.save_referrer ?? false,
     save_campaign_params: clientOptions.save_campaign_params ?? false,
+    // Keep ordinary inputs visible while retaining PostHog's native password masking.
+    session_recording: {
+      ...clientOptions.session_recording,
+      maskAllInputs: clientOptions.session_recording?.maskAllInputs ?? false,
+      maskInputOptions: {
+        password: true,
+        ...clientOptions.session_recording?.maskInputOptions,
+      },
+    },
     // Keeps URL hashes, which can hold tokens, out of captured URLs.
     disable_capture_url_hashes: clientOptions.disable_capture_url_hashes ?? true,
     // Native persisted attribution masks these parameter names (exact, case-sensitive match).
