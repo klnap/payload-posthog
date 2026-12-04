@@ -57,6 +57,10 @@ Required peer dependencies are normally installed automatically by Bun and moder
 
 See [Compatibility](#compatibility) for supported dependency versions.
 
+> **Telemetry starts once `apiKey` is set**
+>
+> Ordinary integrations start without further opt-in: Admin pageviews, native autocapture, user identification (the authenticated user's email is sent as a person property by default), Session Replay where the PostHog project enables it, error tracking, and Payload log forwarding. Session Replay recordings show Admin content, and input values other than passwords are not masked by default. Review [Default Integrations](#default-integrations), [Session Replay](#session-replay), and [Opt-out](#opt-out) before enabling in production.
+
 ## Quick Start
 
 Create a [PostHog](https://posthog.com/) project and add its public Project API key to your environment.
@@ -134,7 +138,7 @@ postHog({
 | Browser | `clientOptions.api_host` | `https://us.i.posthog.com` | `NEXT_PUBLIC_POSTHOG_HOST`, used when `api_host` is omitted |
 | Server  | `serverOptions.host`     | `https://us.i.posthog.com` | Not read by the plugin's Payload server client              |
 
-`NEXT_PUBLIC_POSTHOG_HOST` configures only the browser, through `@posthog/next`. The server client reads only `serverOptions.host`. Setting only `NEXT_PUBLIC_POSTHOG_HOST` to an EU host sends browser events to EU Cloud and server events to US Cloud, with no error. Set `serverOptions.host` as well.
+`NEXT_PUBLIC_POSTHOG_HOST` configures the browser, through `@posthog/next`, and Next.js request-error capture, through the [instrumentation entrypoint](#nextjs-instrumentation). It does not configure the Payload server client, which reads only `serverOptions.host`. Setting only `NEXT_PUBLIC_POSTHOG_HOST` to an EU host sends browser and request-error events to EU Cloud and Payload server events to US Cloud, with no error. Set `serverOptions.host` as well.
 
 Configure `serverOptions.host` explicitly when using a non-default server ingestion host.
 
