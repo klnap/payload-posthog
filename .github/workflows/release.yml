@@ -220,9 +220,11 @@ jobs:
 
   # Third-party dependency signatures are a separate concern from our own artifact.
   # A transient registry error here must not block release metadata; real failures still fail this job.
+  # Runs after verify-publication, which waits until npm serves the new version, so the install cannot race
+  # registry propagation. always() keeps it running if that verification fails; it never gates the release.
   deps-signatures:
-    needs: [validate, publish]
-    if: needs.validate.result == 'success' && needs.publish.result == 'success'
+    needs: [validate, publish, verify-publication]
+    if: always() && needs.validate.result == 'success' && needs.publish.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
