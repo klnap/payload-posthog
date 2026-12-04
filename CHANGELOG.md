@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.4
+
+### Patch Changes
+
+- e4b9f35: Clarify README browser and server ingestion host configuration, browser exception-capture defaults when `clientOptions.capture_exceptions` is set, and opt-out switches for default integrations. Add a README contents list.
+
 ## 0.4.3
 
 ### Patch Changes
