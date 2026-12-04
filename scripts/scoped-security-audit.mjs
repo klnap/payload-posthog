@@ -2,9 +2,11 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import {
+  buildMonacoDomPurifyExceptionApplicable,
   buildScopedAuditArgs,
   evaluateScopedAuditReport,
   happyDomPlaygroundException,
+  monacoDomPurifyException,
 } from './scoped-security-audit-policy.mjs'
 
 const root = resolve(import.meta.dirname, '..')
@@ -14,6 +16,12 @@ const playgroundManifest = JSON.parse(
 )
 const lock = Bun.JSONC.parse(readFileSync(resolve(root, 'bun.lock'), 'utf8'))
 const { args, exceptionApplicable } = buildScopedAuditArgs({
+  now: Date.now(),
+  manifest,
+  playgroundManifest,
+  lock,
+})
+const monacoExceptionApplicable = buildMonacoDomPurifyExceptionApplicable({
   now: Date.now(),
   manifest,
   playgroundManifest,
@@ -32,13 +40,16 @@ try {
 }
 
 const decision = report
-  ? evaluateScopedAuditReport({ exceptionApplicable, report })
+  ? evaluateScopedAuditReport({ exceptionApplicable, monacoExceptionApplicable, report })
   : { exceptionApplied: false, allowedAdvisories: [], blockingFindings: [] }
 
 if (decision.exceptionApplied) {
   process.stderr.write(`Residual risk: ${happyDomPlaygroundException.residualRisk}\n`)
+  if (monacoExceptionApplicable) {
+    process.stderr.write(`Residual risk: ${monacoDomPurifyException.residualRisk}\n`)
+  }
   process.stderr.write(
-    `Applying the temporary exception only to ${decision.allowedAdvisories.join(', ')} through ${happyDomPlaygroundException.expiresAt}; all other high and critical findings remain blocking.\n`
+    `Applying the temporary exceptions only to ${decision.allowedAdvisories.join(', ')} (Happy DOM through ${happyDomPlaygroundException.expiresAt}, DOMPurify through ${monacoDomPurifyException.expiresAt}); all other high and critical findings remain blocking.\n`
   )
 } else if (!exceptionApplicable) {
   process.stderr.write(

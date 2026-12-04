@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "package": "@klnap/payload-posthog",
+  "sourceVersion": "0.4.3",
+  "releaseVersion": "0.4.4",
+  "approvedAt": "2026-12-04T00:00:00.000Z",
+  "expiresAt": "2026-12-18T00:00:00.000Z",
+  "maxValidityDays": 14,
+  "authorizationRecord": "The release owner authorized a narrowly scoped, temporary exception for the two DOMPurify advisories vendored by monaco-editor in the 2026-12-04 release task, because no supported remediation is available. No individual approver identity is asserted. This is not a safety claim or an advisory suppression. The existing Happy DOM exception (scripts/scoped-security-audit-policy.mjs, expiring 2026-12-17) is unchanged.",
+  "auditBaseline": {
+    "command": "bun audit --json",
+    "bunVersion": "1.4.5",
+    "exitCode": 1,
+    "uniqueAdvisories": 5,
+    "high": 3,
+    "moderate": 2,
+    "rawReportPath": "security/audit-results/0.4.4-bun-audit.json",
+    "rawStderrPath": "security/audit-results/0.4.4-bun-audit.stderr",
+    "rawExitCodePath": "security/audit-results/0.4.4-bun-audit.exit-code",
+    "rawReportSha256": "d4aa4018a55fe83522aae937172f8b3535ed65e832ee9edcac62c3660e1866b4",
+    "lockSha256": "bc3106de7548e560f61f358481144b46576bf307519463bea466569acf42ecd9",
+    "compareAllFindingsExactly": true
+  },
+  "publishedConsumer": {
+    "packageVersion": "0.4.3",
+    "tarballSha512": "hmq2hx9vUj5On8/YvsP/7bbuOo8e1aYpJKOMbjuBcBsso7i/G2aTMsMCWghuesOIOpwCvB+y3ygJgicARB+jbA==",
+    "npmAuditCommand": "npm install @klnap/payload-posthog@0.4.3 --ignore-scripts && npm audit --json",
+    "auditPath": "security/audit-results/0.4.4-published-consumer-npm-audit.json",
+    "auditExitCodePath": "security/audit-results/0.4.4-published-consumer-npm-audit.exit-code",
+    "auditSha256": "c5ed73e5bba8cee17fc8e5c76d76a4ba2d7380507bafe3787ed454eb131039e6",
+    "result": "npm audit reports dompurify high (GHSA-hrxw-jjj6-2g2j, GHSA-qm7q-q8h9-jg8q) and monaco-editor moderate through the consumer peer @payloadcms/ui@3.94.2 > @monaco-editor/react@4.7.0 > monaco-editor@0.58.0 > dompurify@3.4.17. The published package itself declares no dompurify, monaco-editor or @payloadcms/ui dependency; @payloadcms/ui is a peer that the consumer provides."
+  },
+  "advisories": [
+    {
+      "id": "GHSA-hrxw-jjj6-2g2j",
+      "package": "dompurify",
+      "severity": "high",
+      "installedVersion": "3.4.17",
+      "vulnerableRange": "<3.5.0",
+      "fixedVersion": "3.5.0",
+      "dependencyPath": "example/payload > @payloadcms/ui@3.94.1 > @monaco-editor/react@4.7.0 > monaco-editor@0.58.0 > dompurify@3.4.17",
+      "conditionRequired": "SAFE_FOR_TEMPLATES: true"
+    },
+    {
+      "id": "GHSA-qm7q-q8h9-jg8q",
+      "package": "dompurify",
+      "severity": "moderate",
+      "installedVersion": "3.4.17",
+      "vulnerableRange": "<3.4.18",
+      "fixedVersion": "3.4.18",
+      "dependencyPath": "example/payload > @payloadcms/ui@3.94.1 > @monaco-editor/react@4.7.0 > monaco-editor@0.58.0 > dompurify@3.4.17",
+      "conditionRequired": "SAFE_FOR_TEMPLATES: true"
+    }
+  ],
+  "exposure": {
+    "classification": "Absent from the published package dependency graph (class a). Dev/playground-only in this repository (class b): the path exists only under the private example/payload workspace and the root devDependency on @payloadcms/ui. Consumer runtime (class c): Payload's admin Code and JSON fields (@payloadcms/ui dist/elements/CodeEditor) load monaco through @monaco-editor/react, whose default @monaco-editor/loader fetches monaco-editor@0.55.1 from a CDN unless the consumer configures the loader. That CDN copy vendors DOMPurify 3.2.7. The consumer-installed monaco-editor@0.58.0 is reachable only through the same peer chain.",
+    "preconditionAnalysis": "Both advisories require SAFE_FOR_TEMPLATES: true on DOMPurify.sanitize(). monaco-editor 0.58.0 (node_modules/.bun/monaco-editor@0.58.0/node_modules/monaco-editor/esm/vs/base/browser/domSanitize.js, defaultDomPurifyConfig at line 158 and doSanitizeHtml) never sets SAFE_FOR_TEMPLATES; the only reference in the monaco bundle is the default read `SAFE_FOR_TEMPLATES||!1`. monaco-editor 0.55.1 (fetched from npm into a scratch directory) has the same sanitizer defaults and no SAFE_FOR_TEMPLATES setter in domSanitize.js. @payloadcms/ui 3.94.1 contains no DOMPurify or SAFE_FOR_TEMPLATES reference. The posthog survey sanitizer (node_modules/.bun/@posthog+browser-common@0.14.2/.../surveys/survey-html-sanitizer.mjs:195) passes no SAFE_FOR_TEMPLATES and uses dompurify 3.5.0, which is patched.",
+    "publishedDistribution": "The published package (0.4.3) declares no dompurify, monaco-editor or @payloadcms/ui dependency of its own; @payloadcms/ui is a peer that consumers provide. The file allowlist ships dist, docs and metadata only; the example workspace is excluded.",
+    "exploitPrerequisites": "Attacker-controlled markup must reach DOMPurify.sanitize() with SAFE_FOR_TEMPLATES: true, the output must be reassigned to innerHTML, and a template engine must compile that DOM. Neither the playground nor Monaco or Payload sets the option.",
+    "residualRisk": "Dependency-graph finding kept open upstream. Remediation requires a monaco-editor release that vendors DOMPurify 3.5.0 or later, or a Payload release that bumps monaco. No stable monaco-editor newer than 0.58.0 exists (npm dist-tags latest 0.58.0; 0.59.0 exists only as dev builds). A dompurify override does not reach the vendored copy and is not used."
+  },
+  "remediation": {
+    "status": "blocked-upstream",
+    "checkedAt": "2026-12-04",
+    "evidence": "npm view monaco-editor dist-tags: latest 0.58.0, next 0.59.0-dev-20261203. npm view @payloadcms/ui@3.94.2 dependencies: @monaco-editor/react 4.7.0, which peers monaco-editor >=0.25.0 <1 and is still resolved to 0.58.0. Upgrading the playground to a newer Payload release would be an unrelated upgrade and is out of scope for this release.",
+    "nextCheck": "Re-run npm view monaco-editor dist-tags and the scoped audit before 2026-12-18. Remove this exception as soon as a stable monaco-editor vendors DOMPurify 3.5.0 or later."
+  },
+  "sourceChangeset": {
+    "path": ".changeset/clear-readme-onboarding.md",
+    "sha256": "7841dc95e0d091b00c57e8e56a7dbec2e325817e924653f4ebeb9bfef71ac930"
+  }
+}

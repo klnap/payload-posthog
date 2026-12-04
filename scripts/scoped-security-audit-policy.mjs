@@ -116,7 +116,90 @@ export function buildScopedAuditArgs({ now, manifest, playgroundManifest, lock }
   return { args: ['audit', '--audit-level=high', '--json'], exceptionApplicable }
 }
 
-export function evaluateScopedAuditReport({ exceptionApplicable, report }) {
+export const monacoDomPurifyException = Object.freeze({
+  authorizedAt: '2026-12-04T00:00:00.000Z',
+  expiresAt: '2026-12-18T00:00:00.000Z',
+  maximumValidityDays: 14,
+  authorization:
+    'The release owner authorized a narrowly scoped, temporary exception for the two DOMPurify advisories vendored by monaco-editor in the 2026-12-04 release task. No individual approver identity is asserted.',
+  residualRisk:
+    'Both advisories require SAFE_FOR_TEMPLATES: true. monaco-editor 0.58.0 and 0.55.1 (the CDN copy that @monaco-editor/loader uses by default) never set that option in their sanitizer config. The published package does not depend on dompurify, monaco-editor or the Monaco loader. Keep playground editors on synthetic content. Remediation is blocked upstream: no stable monaco-editor newer than 0.58.0 vendors DOMPurify 3.5.0 or later, and a dompurify override does not reach the vendored copy.',
+  advisories: Object.freeze(['GHSA-hrxw-jjj6-2g2j', 'GHSA-qm7q-q8h9-jg8q']),
+  findings: Object.freeze({
+    'GHSA-hrxw-jjj6-2g2j': Object.freeze({
+      package: 'dompurify',
+      severity: 'high',
+      vulnerableVersions: '<3.5.0',
+    }),
+    'GHSA-qm7q-q8h9-jg8q': Object.freeze({
+      package: 'dompurify',
+      severity: 'moderate',
+      vulnerableVersions: '<3.4.18',
+    }),
+  }),
+  dependencyPath:
+    'example/payload > @payloadcms/ui@3.94.1 > @monaco-editor/react@4.7.0 > monaco-editor@0.58.0 > dompurify@3.4.17',
+})
+
+const monacoGraphMatches = ({ manifest, playgroundManifest, lock }) => {
+  if (
+    manifest.name !== '@klnap/payload-posthog' ||
+    playgroundManifest.private !== true ||
+    !Array.isArray(manifest.files) ||
+    manifest.files.some((file) => file === 'example' || file.startsWith('example/'))
+  ) {
+    return false
+  }
+  const publishedDependencies = [
+    manifest.dependencies,
+    manifest.peerDependencies,
+    manifest.optionalDependencies,
+    manifest.devDependencies,
+    manifest.bundleDependencies,
+  ].flatMap((dependencies) =>
+    Array.isArray(dependencies) ? dependencies : Object.keys(dependencies ?? {})
+  )
+  if (publishedDependencies.some((name) => /(?:dompurify|monaco-editor)/iu.test(name))) return false
+
+  const packages = lock.packages ?? {}
+  const installedVersions = (name) =>
+    Object.values(packages)
+      .filter((value) => value?.[0]?.startsWith(`${name}@`))
+      .map((value) => value[0])
+      .sort()
+  return (
+    packages['monaco-editor']?.[0] === 'monaco-editor@0.58.0' &&
+    packages['monaco-editor']?.[2]?.dependencies?.dompurify === '3.4.17' &&
+    packages['monaco-editor/dompurify']?.[0] === 'dompurify@3.4.17' &&
+    packages['@monaco-editor/react']?.[0] === '@monaco-editor/react@4.7.0' &&
+    packages['@payloadcms/ui']?.[2]?.dependencies?.['@monaco-editor/react'] === '4.7.0' &&
+    JSON.stringify(installedVersions('dompurify')) ===
+      JSON.stringify(['dompurify@3.4.17', 'dompurify@3.5.0']) &&
+    installedVersions('monaco-editor').length === 1
+  )
+}
+
+export function buildMonacoDomPurifyExceptionApplicable({
+  now,
+  manifest,
+  playgroundManifest,
+  lock,
+}) {
+  return (
+    Date.parse(monacoDomPurifyException.authorizedAt) <= now &&
+    now < Date.parse(monacoDomPurifyException.expiresAt) &&
+    Date.parse(monacoDomPurifyException.expiresAt) -
+      Date.parse(monacoDomPurifyException.authorizedAt) <=
+      monacoDomPurifyException.maximumValidityDays * 24 * 60 * 60 * 1000 &&
+    monacoGraphMatches({ manifest, playgroundManifest, lock })
+  )
+}
+
+export function evaluateScopedAuditReport({
+  exceptionApplicable,
+  monacoExceptionApplicable = false,
+  report,
+}) {
   const findings = Object.entries(report).flatMap(([packageName, entries]) =>
     Array.isArray(entries)
       ? entries.map((entry) => ({
@@ -131,13 +214,19 @@ export function evaluateScopedAuditReport({ exceptionApplicable, report }) {
     ['high', 'critical'].includes(finding.severity)
   )
   const matchesException = (finding) => {
-    const expected = happyDomPlaygroundException.findings[finding.id]
+    const matchesSingle = (exception, applicable) => {
+      const expected = exception.findings[finding.id]
+      return (
+        applicable &&
+        expected &&
+        finding.package === expected.package &&
+        finding.severity === expected.severity &&
+        finding.vulnerableVersions === expected.vulnerableVersions
+      )
+    }
     return (
-      exceptionApplicable &&
-      expected &&
-      finding.package === expected.package &&
-      finding.severity === expected.severity &&
-      finding.vulnerableVersions === expected.vulnerableVersions
+      matchesSingle(happyDomPlaygroundException, exceptionApplicable) ||
+      matchesSingle(monacoDomPurifyException, monacoExceptionApplicable)
     )
   }
   const blockingFindings = highOrCritical.filter((finding) => !matchesException(finding))
