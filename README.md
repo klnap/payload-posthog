@@ -349,7 +349,7 @@ These integrations observe different execution boundaries. Related failures may 
 
 Browser exception capture uses PostHog's native exception-capture integration.
 
-Unhandled errors, unhandled promise rejections, and `console.error()` calls are captured by default.
+Unhandled errors, unhandled promise rejections, and `console.error()` calls are captured by default, unless `clientOptions.capture_exceptions` is set to `false`.
 
 Console errors may contain sensitive information or duplicate errors captured through other integration boundaries. Avoid logging credentials and sensitive application data.
 
