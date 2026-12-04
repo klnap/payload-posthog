@@ -13,6 +13,26 @@ export declare const happyDomPlaygroundException: Readonly<{
   dependencyPath: string
 }>
 
+export declare const monacoDomPurifyException: Readonly<{
+  authorizedAt: string
+  expiresAt: string
+  maximumValidityDays: number
+  authorization: string
+  residualRisk: string
+  advisories: readonly string[]
+  findings: Readonly<
+    Record<string, { package: string; severity: string; vulnerableVersions: string }>
+  >
+  dependencyPath: string
+}>
+
+export declare function buildMonacoDomPurifyExceptionApplicable(input: {
+  now: number
+  manifest: Parameters<typeof buildScopedAuditArgs>[0]['manifest']
+  playgroundManifest: { private?: boolean }
+  lock: unknown
+}): boolean
+
 export declare function buildScopedAuditArgs(input: {
   now: number
   manifest: {
@@ -31,6 +51,7 @@ export declare function buildScopedAuditArgs(input: {
 
 export declare function evaluateScopedAuditReport(input: {
   exceptionApplicable: boolean
+  monacoExceptionApplicable?: boolean
   report: Record<string, Array<Record<string, unknown>>>
 }): {
   exceptionApplied: boolean
