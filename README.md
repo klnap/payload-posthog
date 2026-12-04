@@ -20,6 +20,29 @@ Bring Product Analytics, Session Replay, Error Tracking, Logs, Feature Flags, an
 - **Source Maps** — build-time integration for readable production stack traces.
 - **Privacy** — Payload-specific URL redaction, identity protections, and native PostHog privacy controls.
 
+## Contents
+
+- [Installation](#installation)
+- [Quick Start](#quick-start)
+- [Default Integrations](#default-integrations)
+- [Product Analytics](#product-analytics)
+- [User Identification](#user-identification)
+- [Session Replay](#session-replay)
+- [Error Tracking](#error-tracking)
+- [Logs](#logs)
+- [Feature Flags](#feature-flags)
+- [Conversations](#conversations)
+- [Next.js Instrumentation](#nextjs-instrumentation)
+- [Source Maps](#source-maps)
+- [Debugging](#debugging)
+- [Configuration Reference](#configuration-reference)
+- [Public API](#public-api)
+- [Privacy and Security](#privacy-and-security)
+- [Performance](#performance)
+- [Compatibility](#compatibility)
+- [Resources](#resources)
+- [License](#license)
+
 ## Installation
 
 ```sh
@@ -87,6 +110,8 @@ The default ingestion region is US Cloud unless overridden.
 
 For an EU Cloud project, configure both browser and server ingestion.
 
+The following examples show individual plugin configurations. Extend your existing configuration and retain the appropriate regional hosts.
+
 ```ts
 postHog({
   apiKey: process.env.NEXT_PUBLIC_POSTHOG_KEY,
@@ -104,11 +129,14 @@ postHog({
 | US Cloud | `https://us.i.posthog.com` |
 | EU Cloud | `https://eu.i.posthog.com` |
 
-`NEXT_PUBLIC_POSTHOG_HOST` is recognized by the native Next.js provider and instrumentation helpers. It does not configure the plugin's own Payload server client.
+| Scope   | Setting                  | Default                    | Environment variable                                        |
+| ------- | ------------------------ | -------------------------- | ----------------------------------------------------------- |
+| Browser | `clientOptions.api_host` | `https://us.i.posthog.com` | `NEXT_PUBLIC_POSTHOG_HOST`, used when `api_host` is omitted |
+| Server  | `serverOptions.host`     | `https://us.i.posthog.com` | Not read by the plugin's Payload server client              |
+
+`NEXT_PUBLIC_POSTHOG_HOST` configures only the browser, through `@posthog/next`. The server client reads only `serverOptions.host`. Setting only `NEXT_PUBLIC_POSTHOG_HOST` to an EU host sends browser events to EU Cloud and server events to US Cloud, with no error. Set `serverOptions.host` as well.
 
 Configure `serverOptions.host` explicitly when using a non-default server ingestion host.
-
-The following examples show individual plugin configurations. Extend your existing configuration and retain the appropriate regional hosts.
 
 ## Default Integrations
 
@@ -131,6 +159,20 @@ The following examples show individual plugin configurations. Extend your existi
 The ordinary telemetry integrations require no additional package-specific opt-in.
 
 Native PostHog settings, consent, sampling, SDK eligibility, and transport availability determine whether individual events and recordings are collected and delivered.
+
+### Opt-out
+
+| Integration                 | Default                                                      | Opt-out                                                                       |
+| --------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| Plugin                      | Enabled                                                      | `enabled: false` registers nothing                                            |
+| Telemetry transmission      | Active when `apiKey` is set                                  | Omit `apiKey`; keyless mode transmits nothing                                 |
+| Admin pageviews             | Enabled, plugin-owned                                        | `clientOptions.capture_pageview: false`, which also disables native pageviews |
+| Autocapture                 | Native SDK behavior                                          | `clientOptions.autocapture: false`                                            |
+| User identification         | Enabled                                                      | `payload.identify.enabled: false`                                             |
+| Session Replay              | Native SDK behavior, subject to project settings             | `clientOptions.disable_session_recording: true`                               |
+| Browser error tracking      | Enabled; `clientOptions.capture_exceptions` applies when set | `payload.errorTracking.browser: false`                                        |
+| Payload REST error tracking | Enabled                                                      | `payload.errorTracking.enabled: false`                                        |
+| Payload Logs                | Enabled                                                      | `payload.logs: false`                                                         |
 
 ## Product Analytics
 
@@ -326,12 +368,12 @@ postHog({
 })
 ```
 
-| `payload.errorTracking.browser` | Behavior                                      |
-| ------------------------------- | --------------------------------------------- |
-| Omitted                         | All three browser exception sources enabled   |
-| `true`                          | All three browser exception sources enabled   |
-| `false`                         | Browser exception capture disabled            |
-| Configuration object            | Override individual browser exception sources |
+| `payload.errorTracking.browser` | Behavior                                                                              |
+| ------------------------------- | ------------------------------------------------------------------------------------- |
+| Omitted                         | Uses `clientOptions.capture_exceptions` when set; otherwise all three sources enabled |
+| `true`                          | All three browser exception sources enabled                                           |
+| `false`                         | Browser exception capture disabled                                                    |
+| Configuration object            | Override individual browser exception sources                                         |
 
 An explicit `payload.errorTracking.browser` value takes precedence over `clientOptions.capture_exceptions`.
 
@@ -787,18 +829,18 @@ A missing project key disables telemetry. Keyless diagnostics remain available w
 
 All options in this table are nested under `payload`.
 
-| Option                        | Default                             | Description                                        |
-| ----------------------------- | ----------------------------------- | -------------------------------------------------- |
-| `identify.enabled`            | `true`                              | Automatic browser identification                   |
-| `identify.properties`         | Email mapping                       | Map person properties to authenticated user fields |
-| `errorTracking.enabled`       | `true`                              | Automatic Payload REST exception capture           |
-| `errorTracking.browser`       | All three exception sources enabled | Browser exception-capture configuration            |
-| `errorTracking.shouldCapture` | Omitted                             | Additional server-side error filter                |
-| `logs`                        | Enabled                             | Forward supported Payload Pino logger records      |
-| `logs.waitUntil`              | Omitted                             | Host lifecycle callback for buffered delivery      |
-| `conversations`               | Omitted                             | Enable verified Conversations                      |
-| `conversations.secret`        | Required when configured            | Private identity verification secret               |
-| `conversations.launcher`      | `'visible'`                         | `'visible'` or `'hidden'`                          |
+| Option                        | Default                                                                                  | Description                                        |
+| ----------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `identify.enabled`            | `true`                                                                                   | Automatic browser identification                   |
+| `identify.properties`         | Email mapping                                                                            | Map person properties to authenticated user fields |
+| `errorTracking.enabled`       | `true`                                                                                   | Automatic Payload REST exception capture           |
+| `errorTracking.browser`       | `clientOptions.capture_exceptions` if set, otherwise all three exception sources enabled | Browser exception-capture configuration            |
+| `errorTracking.shouldCapture` | Omitted                                                                                  | Additional server-side error filter                |
+| `logs`                        | Enabled                                                                                  | Forward supported Payload Pino logger records      |
+| `logs.waitUntil`              | Omitted                                                                                  | Host lifecycle callback for buffered delivery      |
+| `conversations`               | Omitted                                                                                  | Enable verified Conversations                      |
+| `conversations.secret`        | Required when configured                                                                 | Private identity verification secret               |
+| `conversations.launcher`      | `'visible'`                                                                              | `'visible'` or `'hidden'`                          |
 
 `identify.properties` accepts `Record<string, string>`.
 
