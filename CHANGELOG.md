@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.6
+
+### Patch Changes
+
+- ea05064: Include log forwarding, feature flags and support in package discovery and clarify the pre-1.0 maintenance notice.
+
 ## 0.4.5
 
 ### Patch Changes
