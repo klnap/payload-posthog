@@ -6,7 +6,7 @@ Bring Product Analytics, Session Replay, Error Tracking, Logs, Feature Flags, an
 
 > **Pre-1.0 software**
 >
-> This package is under active development. Its public API may change before version 1.0. Pin an exact version in production and review the [changelog](./CHANGELOG.md) before upgrading.
+> **Maintenance status:** Feature development is complete. The public API may change before version 1.0. Pin an exact version in production and review the [changelog](./CHANGELOG.md) before upgrading.
 
 ## Features
 
