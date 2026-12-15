@@ -1,6 +1,6 @@
 {
   "name": "@klnap/payload-posthog",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "description": "PostHog for Payload CMS with analytics, session replay, error tracking, Pino logs, feature flags and authenticated support.",
   "license": "MIT",
   "author": "klnap",
