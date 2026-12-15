@@ -1,7 +1,7 @@
 {
   "name": "@klnap/payload-posthog",
   "version": "0.4.5",
-  "description": "Native PostHog integration for Payload CMS",
+  "description": "PostHog for Payload CMS with analytics, session replay, error tracking, Pino logs, feature flags and authenticated support.",
   "license": "MIT",
   "author": "klnap",
   "type": "module",
@@ -134,7 +134,12 @@
     "analytics",
     "session-replay",
     "error-tracking",
+    "logs",
+    "pino",
+    "feature-flags",
     "conversations",
-    "nextjs"
+    "source-maps",
+    "nextjs",
+    "typescript"
   ]
 }
